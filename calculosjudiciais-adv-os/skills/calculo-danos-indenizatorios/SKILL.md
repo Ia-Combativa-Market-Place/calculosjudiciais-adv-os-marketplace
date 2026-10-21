@@ -117,8 +117,8 @@ valor_corrigido = valor × (acumulado_data_calculo / acumulado_data_evento_ou_ar
 | Periodo | Taxa | Fundamento |
 |---|---|---|
 | Pre 11/01/2003 (CC/16) | 6% aa (0,5% am) | CC/16 art. 1.062 |
-| 11/01/2003 ate 29/08/2024 | SELIC | CC 406 + EREsp 1.207.197 STJ |
-| Pos 30/08/2024 | Taxa Legal (Selic-IPCA) | Lei 14.905/2024 |
+| 11/01/2003 ate 29/08/2024 | SELIC, soma simples, sem cumular correção; salvo taxa do titulo/contrato | CC 406 + Tema 1.368 STJ; Manual CJF jul./2026 Nota 4 a |
+| A partir de 30/08/2024 | IPCA + taxa legal BCB SGS 29543 (zero se negativa) | CC 406 §§1º e 3º; Res. CMN 5.171/2024 |
 
 ### 3.6 Compor total
 
@@ -162,7 +162,10 @@ total = (material_corrigido + juros) + (moral_corrigido + juros) + (lucros_cessa
 **Juros sobre dano material:**
 | Periodo | Taxa | Base | Juros |
 |---|---|---|---|
-| [termo inicial] -> [data calculo] | [SELIC/Taxa Legal] | [base] | R$ ___ |
+| [termo inicial] -> 29/08/2024 | SELIC, soma simples | [base sem correcao na fatia] | R$ ___ |
+| 30/08/2024 -> [data calculo] | taxa legal SGS 29543, soma simples | [base IPCA] | R$ ___ |
+
+Na fatia de Selic integral nao ha correcao a parte (Nota 4 a); de 30/08/2024 corrige pelo IPCA.
 
 ### Tabela 2 — Dano moral (Sumula 362 STJ)
 
@@ -175,7 +178,7 @@ total = (material_corrigido + juros) + (moral_corrigido + juros) + (lucros_cessa
 **Juros sobre dano moral:**
 - Termo inicial: [data evento - Sum. 54 STJ se extracontratual / data citacao - CC 405 se contratual]
 - Periodo: [N meses]
-- Taxa segmentada: [SELIC pre 30/08/2024 + Taxa Legal pos]
+- Taxa segmentada: [SELIC soma simples, sem correcao, ate 29/08/2024 + IPCA e taxa legal desde 30/08/2024]
 - **Juros: R$ ___**
 
 ⚠️ Conferir entendimento do TJ sobre base dos juros (valor nominal
@@ -223,7 +226,7 @@ calculo padrao majoritario.
   arbitramento
 - **Sumula 326 STJ** — sucumbencia recae sobre proveito economico
   efetivo (nao sobre o pedido reduzido)
-- **REsp 1.207.197 (EREsp)** — SELIC como juros legais
+- **Tema 1.368 STJ** — SELIC como taxa do art. 406 pre 30/08/2024
 - **Lei 14.905/2024** — em vigor desde 30/08/2024
 
 ---
@@ -238,8 +241,8 @@ calculo padrao majoritario.
    scripts/data/indices/*.json.
 
 2. SELIC pre 30/08/2024 — conferir contra BCB. Taxa Legal pos
-   30/08/2024 (Selic - IPCA, Lei 14.905/2024) — conferir contra
-   apuracao BCB + IBGE.
+   30/08/2024 = série oficial BCB SGS 29543 (CC 406 §§1º e 3º;
+   Res. CMN 5.171/2024), nunca subtração — conferir contra o BCB.
 
 3. Sumula 362 STJ: correcao do DANO MORAL e desde data do
    ARBITRAMENTO (sentenca/acordao que fixou o valor), NUNCA da

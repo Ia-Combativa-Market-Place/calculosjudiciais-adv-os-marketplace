@@ -90,22 +90,34 @@ volta a integrar 13o, ferias, etc.).
   vencimento da obrigacao trabalhista)
 - Consultar `scripts/data/indices/ipca-e-mensal.json` — **NUNCA**
   inventar indice.
+- **Mais juros** do art. 39, caput, Lei 8.177/91 (TRD acumulada) —
+  ver Passo 5.
 
-**Periodo POS-judicial (do ajuizamento em diante):**
-- **Selic** (engloba juros + correcao monetaria — sem cumulacao)
+**Período judicial (do ajuizamento até 29/08/2024):**
+- **Selic** (engloba juros + correção monetária — sem cumulação),
+  capitalização SIMPLES: soma das taxas mensais (Manual CJF
+  ed. jul./2026, 4.2.1.1, Nota 4 a)
 - Consultar `scripts/data/indices/selic-mensal.json`.
 
-**Periodo POS Lei 14.905/2024 (vigencia 30/08/2024):**
-- Nova metodologia legal do CC art. 406 paragrafo unico: **IPCA**
-  (correcao) + **Selic deduzido IPCA** (juros). Aplica-se
-  subsidiariamente ao processo do trabalho — sempre **`[VERIFICAR]`**
-  doutrina/jurisprudencia trabalhista do momento do calculo.
+**Período a partir de 30/08/2024 (Lei 14.905/2024):**
+- **IPCA** (correção) + **taxa legal** (juros), somadas de forma
+  simples — CC 406 §§1º e 3º; Res. CMN 5.171/2024. Aplicação
+  subsidiária ao processo do trabalho: **`[VERIFICAR]`** orientação
+  do TRT/TST no momento do cálculo (não citar acórdão sem conferir).
 
 ### Passo 5 — Juros
-- **Ate 30/08/2024** (entrada em vigor da Lei 14.905) — segue ADC 58/59
-  STF: Selic absorve juros na fase pos-ajuizamento.
-- **Apos 30/08/2024** — taxa legal CC 406 paragrafo unico: Selic - IPCA.
-  Consultar `scripts/data/indices/taxa-legal-cc406.json`.
+- **Pré-judicial (vencimento até o ajuizamento):** juros do art. 39,
+  caput, Lei 8.177/91 = TRD acumulada no período
+  (`scripts/data/indices/tr-mensal.json`), somados ao IPCA-E — ADC
+  58/59 STF; TST SDI-1 RR 713-03.2010.5.04.0029 (DEJT 25/10/2024).
+  Salvo critério diverso no título.
+- **Ajuizamento até 29/08/2024** — ADC 58/59 STF: Selic absorve juros na fase
+  pós-ajuizamento.
+- **A partir de 30/08/2024** — taxa legal do CC 406 §§1º e 3º: série
+  oficial BCB SGS 29543 (Res. CMN 5.171/2024), mensal, 6 casas, zero
+  se negativa; acumulação e fração pro rata por juros simples (art.
+  6º). Nunca subtração Selic menos IPCA. A taxa de ago/2024 vale para
+  30 e 31/08. Consultar `scripts/data/indices/taxa-legal-cc406.json`.
 
 ### Passo 6 — Contribuicao previdenciaria + IRRF
 - **Sumula 368 TST**:
@@ -115,8 +127,6 @@ volta a integrar 13o, ferias, etc.).
     (Lei 7.713/88 art. 12-A) — pagamento acumulado tributa-se com tabela
     do mes do pagamento mas com base na quantidade de meses a que se
     refere o credito.
-- **Sumula 381 TST** — correcao desde o **mes subsequente** ao
-  vencimento (criterio de incidencia da correcao).
 - **Importante**: juros NAO integram base de calculo de INSS/IRRF.
 
 ### Passo 7 — Memoria de calculo auditavel
@@ -142,25 +152,30 @@ deve conseguir refazer.
 - Fundamento: [artigo/sumula]
 - Base de calculo: R$ [valor]
 - Periodo: [mm/aaaa - mm/aaaa]
-- Indice aplicado (pre-ajuizamento): IPCA-E (fonte:
-  scripts/data/indices/ipca-e-mensal.json, data_extracao: AAAA-MM-DD)
-- Indice aplicado (pos-ajuizamento): Selic (fonte:
-  scripts/data/indices/selic-mensal.json, data_extracao: AAAA-MM-DD)
+- Pre-ajuizamento: IPCA-E + juros TRD acumulada (art. 39 caput Lei
+  8.177/91) (fonte: ipca-e-mensal.json e tr-mensal.json, data_extracao)
+- Ajuizamento ate 29/08/2024: Selic, soma simples, sem correcao a
+  parte (fonte: scripts/data/indices/selic-mensal.json, data_extracao)
+- 30/08/2024 ate [data-base]: IPCA (correcao) + taxa legal SGS 29543
+  (juros, soma simples + pro rata) (fonte: ipca-mensal.json e
+  taxa-legal-cc406.json, data_extracao)
 - Valor principal: R$ [valor]
-- Correcao: R$ [valor]
-- Juros: R$ [valor]
+- Correcao (IPCA-E pre-ajuizamento + IPCA desde 30/08/2024): R$ [valor]
+- Juros pre-judiciais (TRD, art. 39 caput): R$ [valor]
+- Selic (ajuizamento ate 29/08/2024): R$ [valor]
+- Juros taxa legal (desde 30/08/2024): R$ [valor]
 - **Subtotal: R$ [valor]**
 
 [repetir para cada verba]
 
 ## Resumo
 
-| Grupo | Bruto | Correcao | Juros | INSS | IRRF | Liquido |
-|-------|-------|----------|-------|------|------|---------|
-| Rescisorias | | | | | | |
-| Horas extras + reflexos | | | | | | |
-| Adicionais | | | | | | |
-| **TOTAL** | | | | | | |
+| Grupo | Bruto | Correcao | Juros TRD | Selic | Taxa legal | INSS | IRRF | Liquido |
+|-------|-------|----------|-----------|-------|------------|------|------|---------|
+| Rescisorias | | | | | | | | |
+| Horas extras + reflexos | | | | | | | | |
+| Adicionais | | | | | | | | |
+| **TOTAL** | | | | | | | | |
 
 ## Avisos legais
 
@@ -182,9 +197,11 @@ deve conseguir refazer.
   - Item V — IRPF tabela progressiva acumulada (Lei 7.713/88 art. 12-A)
 - **Sumula 381 TST** — correcao desde o mes subsequente ao vencimento
 - **OJ 394 SDI-1 TST** — vedacao da dobra do DSR nos demais reflexos
-- **ADC 58/59 STF** — IPCA-E pre-ajuizamento + Selic pos-ajuizamento
-- **Lei 14.905/2024** — nova metodologia CC art. 406 paragrafo unico
-  (IPCA + Selic-IPCA) — `[VERIFICAR]` aplicacao trabalhista
+- **ADC 58/59 STF** — IPCA-E + juros do art. 39 caput Lei 8.177/91
+  (TRD) pre-ajuizamento; Selic pos-ajuizamento (TST SDI-1 RR
+  713-03.2010.5.04.0029)
+- **Lei 14.905/2024** — CC art. 406 §§1º e 3º + Res. CMN 5.171/2024
+  (IPCA + taxa legal BCB) — `[VERIFICAR]` aplicação trabalhista
 - **Lei 7.713/88 art. 12-A** — IRPF tabela progressiva acumulada (RRA)
 
 ## 8. PROIBICOES

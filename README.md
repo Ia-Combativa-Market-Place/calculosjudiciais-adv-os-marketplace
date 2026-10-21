@@ -26,7 +26,7 @@ Sistema operacional do advogado brasileiro em **cálculos judiciais** — cível
 
 | Plugin | Versão | Descrição |
 |---|---|---|
-| `calculosjudiciais-adv-os` | 0.1.0 | 34 skills cobrindo todas as áreas + parser auditor PJE-CALC PDF + auditor de laudo pericial contábil |
+| `calculosjudiciais-adv-os` | 0.1.3 | 34 skills cobrindo todas as áreas + parser auditor PJE-CALC PDF + auditor de laudo pericial contábil |
 
 ---
 

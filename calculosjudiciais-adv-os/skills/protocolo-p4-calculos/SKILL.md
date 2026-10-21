@@ -26,10 +26,8 @@ calculo, ANTES do protocolo. Cada gate emite veredito:
 - ⚠️ **REVISAR** (ajustar antes de prosseguir — recomendacao especifica)
 - 🛑 **BLOQUEADO** (impede protocolo — exige correcao)
 
-Veredito final consolidado:
-- **APROVADA** — todos os 4 gates OK
-- **REVISAR** — pelo menos 1 gate REVISAR (mas nenhum BLOQUEADO)
-- **BLOQUEADA** — pelo menos 1 gate BLOQUEADO
+Veredito final: **APROVADA** (4 OK) · **REVISAR** (≥1 REVISAR, nenhum
+BLOQUEADO) · **BLOQUEADA** (≥1 BLOQUEADO)
 
 ---
 
@@ -65,10 +63,13 @@ Auditar contra sentenca/contrato/titulo:
 
 - [ ] **Indices dentro do range** da tabela JSON; se fora, formula explicita + link oficial
 - [ ] **Formulas corretas** (simples vs composta — Sum. 539 STJ exige clausula expressa em bancario)
-- [ ] **Sequencia** — primeiro corrige depois juros simples sobre principal corrigido
+- [ ] **Selic e taxa legal por SOMA SIMPLES** das taxas mensais, nunca produto (Manual CJF ed. jul./2026, 4.2.1.1 Nota 4 a; Res. CMN 5.171 art. 6º); Selic integral nunca cumulada com correção
+- [ ] **Sequencia e base dos juros** conforme o regime:
+  - **Taxa legal (CC 406):** corrige pelo IPCA, depois juros simples sobre o valor corrigido
+  - **EC 136 (requisitorio):** juros 2% a.a. simples sobre o **principal atualizado** (nunca sobre os juros); IPCA sobre principal + juros (Res. CJF 983/2026 art. 7º §3º III). Prova: 100, IPCA 4%, 1 ano, sem teto → 100 × 1,04 × 1,02 = **106,08** (nunca 106,00). Ou Selic sobre o consolidado (principal + juros nao Selic, nunca sobre juros Selic, §4º): vale o MENOR valor
 - [ ] **Pagamentos parciais imputados** (CC 354 — juros antes de principal)
 - [ ] **Honorarios** sobre base correta (CPC 85 §2º — condenacao/proveito/valor causa)
-- [ ] **Multa** incide sobre principal corrigido, NAO sobre juros
+- [ ] **Multa** com a base da especie: CPC 523 §1º sobre o debito (principal corrigido + juros), como em `calculo-cumprimento-sentenca-civel` (100 + 20 de juros → 12,00, nao 10,00); multa do titulo/clausula penal, na base que o titulo fixar
 - [ ] **Arredondamento** consistente (2 casas decimais, nao truncar)
 
 **Pegadinha R2:** capitalizar juros sem clausula expressa (Sum. 539 STJ) → embargos por excesso.
@@ -77,12 +78,12 @@ Auditar contra sentenca/contrato/titulo:
 
 - [ ] **Artigos atuais** (CC 406 pos Lei 14.905/2024 — Taxa Legal substituiu SELIC para juros civis desde 30/08/2024)
 - [ ] **Sumulas aplicaveis** citadas
-- [ ] **Temas vinculantes** STJ/STF (ADC 58/59 trabalhista, Tema 810 STF precatorios, Tema 905 STJ previdenciario)
-- [ ] **Marco intertemporal** (trabalhista pre/pos ADC 58; civil pre/pos 30/08/2024)
+- [ ] **Temas vinculantes** STJ/STF (ADC 58/59 trabalhista, Tema 810 STF precatorios, Tema 905 STJ previdenciario INPC × assistencial IPCA-E, Tema 1.368 STJ civil)
+- [ ] **Marco intertemporal** (trabalhista: IPCA-E + juros TRD art. 39 caput Lei 8.177/91 ate o ajuizamento; civil pre/pos 30/08/2024)
 - [ ] **Tabela do TJ** correta para o foro (alimentos = domicilio alimentando; condominial = imovel; etc.)
 - [ ] **Aviso de validacao final** presente
 
-**Pegadinha R3:** ignorar Lei 14.905/2024 em calculos civis pos 30/08/2024 — usar SELIC quando deveria usar Taxa Legal (SELIC - IPCA, ver `taxa-legal-cc406.json`).
+**Pegadinha R3:** ignorar Lei 14.905/2024 em calculos civis pos 30/08/2024 — usar SELIC quando deveria usar IPCA + taxa legal (série oficial BCB SGS 29543, CC 406 §§1º e 3º, ver `taxa-legal-cc406.json`). Fazenda: taxa legal so de 09/2025 ate a expedicao (Tema 1.419; previd.: deducao do INPC). Civil antes de 30/08/2024: Selic (Tema 1.368 STJ), nao 1% am, salvo taxa do titulo.
 
 ### R4 — PERFORMANCE (Auditavel por terceiro?)
 
@@ -175,14 +176,11 @@ Auditar contra sentenca/contrato/titulo:
 
 ✅ APROVADA — pode protocolar
 ⚠️ REVISAR — corrigir [N] itens marcados acima antes do protocolo
-🛑 BLOQUEADA — corrigir os itens 🛑 antes de prosseguir; calculo
-            atual nao pode ser protocolado
+🛑 BLOQUEADA — corrigir os itens 🛑; nao protocolar
 
 ### Recomendacoes especificas
 
 1. [se houver]
-2. [se houver]
-3. [se houver]
 
 ### Proximos passos
 
@@ -228,9 +226,10 @@ Auditar contra sentenca/contrato/titulo:
 - **ADC 58/59 STF (2020)** — IPCA-E + Selic em trabalhista
 - **Lei 14.905/2024** — Taxa Legal substituiu SELIC para CC 406
   (vigente 30/08/2024)
-- **Tema 810 STF** — IPCA-E em precatorios
-- **Tema 905 STJ** — correcao e juros pos-EC 113/2021 em Fazenda
-- **CC art. 406** (com Lei 14.905/2024) — Taxa Legal = SELIC - IPCA
+- **Tema 810 STF** — IPCA-E em precatorios nao tributarios (previdenciario: INPC, Tema 905)
+- **Tema 905 STJ** — correcao e juros da Fazenda ate 11/2021 (antes da EC 113): INPC previdenciario, IPCA-E assistencial, + poupanca
+- **Tema 1.368 STJ** — art. 406 antes de 30/08/2024 = Selic
+- **CC art. 406 §§1º e 3º** (Lei 14.905/2024) + **Res. CMN 5.171/2024** — taxa legal = série BCB, zero se negativa
 - **CC art. 354** — imputacao de pagamento
 
 ---

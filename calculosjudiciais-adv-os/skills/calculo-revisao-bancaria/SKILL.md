@@ -27,7 +27,7 @@ Revisao bancaria para expurgar:
 - **Anatocismo** (Sum. 539 STJ)
 - **Juros remuneratorios abusivos** (comparativo taxa media BCB)
 - **Comissao de permanencia cumulada** com encargos moratorios (Sum. 472 STJ)
-- **Tarifas indevidas** TAC/TEC/registro/avaliacao (Tema REsp 1.578.553 STJ)
+- **Tarifas indevidas** TAC/TEC/registro/avaliacao (Tema REsp 1.578.553 [VERIFICAR] STJ)
 - **Seguro com venda casada** (CDC 39 I)
 
 Compara SAC × Price (cronograma e juros totais). Base: CDC 51 IV + Sum. 539/472/30 STJ + Sum. 596 STF.
@@ -58,7 +58,7 @@ Do contexto + perguntar:
 3. Identificar sistema (SAC/Price)
 4. Reconstruir cronograma sem anatocismo (juros simples sobre saldo devedor)
 5. Comparar com taxa media BCB (taxa muito acima = indicio de abusividade; Sum. 596 STF nao impede revisao de excesso)
-6. Tarifas (Tema REsp 1.578.553): TAC licita se razoavel; TEC ABUSIVA; registro/avaliacao licitas se efetivamente prestados
+6. Tarifas (Tema REsp 1.578.553 [VERIFICAR]): TAC licita se razoavel; TEC ABUSIVA; registro/avaliacao licitas se efetivamente prestados
 7. Comissao de permanencia legitima SO se nao cumulada (Sum. 472)
 8. Recalcular saldo expurgando abusos
 9. Emitir aviso obrigatorio
@@ -143,7 +143,7 @@ capitalizacao do saldo devedor sobre os juros do mes anterior).
 
 ---
 
-### Parte 4 — Tarifas analisadas (Tema REsp 1.578.553 STJ)
+### Parte 4 — Tarifas analisadas (Tema REsp 1.578.553 [VERIFICAR] STJ)
 
 | Tarifa | Cobrada? | Valor | Status (jurisprudencia) | Expurgar? |
 |---|---|---|---|---|
@@ -209,7 +209,7 @@ capitalizacao do saldo devedor sobre os juros do mes anterior).
 - **Sum. 596 STF** — Bancos nao sujeitos a Lei de Usura
 - **Tema 247 STJ** — Pactuacao expressa pode ser comprovada por
   taxa anual > 12 × mensal
-- **Tema REsp 1.578.553 STJ** — TAC/Registro licitas se pactuadas
+- **Tema REsp 1.578.553 [VERIFICAR] STJ** — TAC/Registro licitas se pactuadas
   e razoaveis; TEC abusiva
 
 ---
@@ -230,14 +230,17 @@ capitalizacao do saldo devedor sobre os juros do mes anterior).
    Abusividade exige comparativo com taxa media BCB +
    circunstancias concretas (CDC 51).
 
-4. TEC (Tarifa Emissao Carne) SEMPRE abusiva (Tema 1.578.553).
+4. TEC (Tarifa Emissao Carne) SEMPRE abusiva (Tema 1.578.553 [VERIFICAR]).
    TAC e Registro licitas se pactuadas e razoaveis.
 
 5. Comissao de permanencia (Sum. 472): licita isolada, abusiva
    se cumulada com correcao + juros moratorios + multa.
 
-6. Contratos APOS 30/06/2024 (Lei 14.905/2024): nova taxa legal
-   CC 406 (Selic - IPCA) — verificar incidencia pos-inadimplencia.
+6. A partir de 30/08/2024 (vigência da Lei 14.905/2024): taxa legal
+   do CC 406 §§1º e 3º = série oficial BCB SGS 29543 (Res. CMN
+   5.171/2024), zero se negativa, juros simples, sempre com IPCA —
+   nunca subtração Selic menos IPCA. Verificar incidência
+   pós-inadimplência.
 
 7. Cliente PJ (nao consumidor): aplicar CC (boa-fe CC 421-422),
    revisao mais restrita que CDC 51.

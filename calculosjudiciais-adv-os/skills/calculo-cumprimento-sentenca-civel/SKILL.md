@@ -5,7 +5,7 @@ description: >
   para cumprimento de sentenca de quantia certa (CPC 523-538).
   Compoe: principal + correcao monetaria (tabela do TJ aplicavel via
   identificar-tj-aplicavel) + juros legais art. 406 CC pos Lei
-  14.905/2024 (Taxa Legal = Selic - IPCA) + multa de 10% pelo nao
+  14.905/2024 (taxa legal oficial BCB + IPCA) + multa de 10% pelo nao
   pagamento em 15 dias (CPC 523 §1º) + honorarios de cumprimento de
   10% (mesmo dispositivo). NUNCA gera indices hardcoded — sempre
   consulta scripts/data/indices/*.json local. Use sempre que o
@@ -64,6 +64,8 @@ oficial da tabela de correcao.
 ```
 valor_corrigido = valor_original × (acumulado_data_final / acumulado_data_inicial)
 ```
+Fatiar: no intervalo de Selic integral (3.3) NÃO há correção à parte
+(vedada a cumulação, Nota 4 a); o IPCA volta a corrigir de 30/08/2024.
 
 Consultar `scripts/data/indices/<indice>-mensal.json` conforme tabela
 do TJ. Se data fora do `range_final` da tabela commitada → gerar
@@ -71,10 +73,18 @@ formula + link + placeholder (NUNCA inventar indice).
 
 ### 3.3 Aplicar juros legais (Taxa Legal CC 406 pos Lei 14.905/2024)
 
-- **Pre 30/08/2024:** SELIC mensal acumulada (entendimento STJ pre
-  Lei 14.905/2024 — EREsp 1.207.197)
-- **Pos 30/08/2024:** Taxa Legal = Selic - IPCA (calculada via
-  `scripts/data/indices/taxa-legal-cc406.json`)
+- **Pre 30/08/2024:** SELIC (art. 406; Tema 1.368 STJ, que reafirma
+  o REsp 1.795.982), salvo taxa fixada no titulo ou contrato — nunca
+  1% am por padrao. Capitalização SIMPLES (soma das
+  taxas mensais), sem cumular com correção nem outros juros; devedor
+  privado: do mês seguinte à citação até o mês anterior ao pagamento,
+  + 1% no mês do pagamento (Manual CJF ed. jul./2026, item 4.2.1.1, Nota 4 a e b).
+- **Pós 30/08/2024:** correção pelo IPCA + taxa legal (CC 406 §§1º e
+  3º; Res. CMN 5.171/2024): série oficial BCB SGS 29543, mensal, 6
+  casas, zero se negativa — nunca subtração Selic menos IPCA. Entre
+  meses e na fração pro rata, juros SIMPLES (art. 6º da Res.). A taxa
+  de ago/2024 vale para 30 e 31/08. Cache:
+  `scripts/data/indices/taxa-legal-cc406.json`.
 - Termo inicial: transito em julgado ou termo fixado na sentenca
 
 ### 3.4 Calcular multa do art. 523 §1º
@@ -120,26 +130,26 @@ total = valor_corrigido + juros + multa + honorarios_cumprimento + sucumbenciais
 | Prazo 15 dias uteis findou em | [data calculada] |
 | Pagamento voluntario? | [sim/nao/parcial] |
 | Tabela de correcao | [TJ-XX] — [URL oficial] |
-| Indice juros pre-30/08/2024 | SELIC (art. 406 CC redacao anterior) |
-| Indice juros pos-30/08/2024 | Taxa Legal (Selic - IPCA, Lei 14.905/2024) |
+| Indice juros pre-30/08/2024 | SELIC (art. 406 CC red. anterior; Tema 1.368 STJ), salvo taxa do titulo |
+| Índice juros pós-30/08/2024 | IPCA + taxa legal BCB SGS 29543 (CC 406 §§1º e 3º) |
 
 ### Tabela 1 — Atualizacao do valor principal
 
-| Mes/Ano | Indice [TABELA] | Acumulado | Valor corrigido |
+| Periodo | Indice | Acumulado | Valor corrigido |
 |---|---|---|---|
-| [data inicial] | _____ | 1,000000 | R$ [valor original] |
-| ... | _____ | _____ | _____ |
-| [data final] | _____ | _____ | **R$ ___** |
+| [data-base] -> [inicio dos juros] | [TABELA TJ] | _____ | R$ ___ |
+| [inicio dos juros] -> 29/08/2024 | sem correcao (Selic integral) | — | R$ ___ |
+| 30/08/2024 -> [data final] | IPCA | _____ | **R$ ___** |
 
-**Formula:** principal_corrigido = principal × (acumulado_final / acumulado_inicial)
+**Formula:** cada fatia = valor da fatia anterior × (acumulado_final / acumulado_inicial)
 **Fonte obrigatoria:** [URL tabela oficial TJ]
 
 ### Tabela 2 — Juros legais (art. 406 CC)
 
 | Periodo | Meses | Taxa aplicada | Juros |
 |---|---|---|---|
-| [transito] -> 29/08/2024 | [N] | SELIC mensal | R$ ___ |
-| 30/08/2024 -> [data final] | [N] | Taxa Legal (Selic-IPCA) | R$ ___ |
+| [inicio dos juros] -> 29/08/2024 | [N] | SELIC, soma simples (corrige + juros) | R$ ___ |
+| 30/08/2024 -> [data final] | [N] | Taxa legal BCB SGS 29543, soma simples + pro rata | R$ ___ |
 | **Total juros** | | | **R$ ___** |
 
 **Fonte:** scripts/data/indices/selic-mensal.json + taxa-legal-cc406.json
@@ -179,11 +189,12 @@ Valor sera atualizado ate a data do efetivo pagamento.
 - **CPC art. 523** — intimacao do devedor + prazo 15 dias uteis + multa 10% + honorarios 10%
 - **CPC art. 524** — demonstrativo discriminado e atualizado
 - **CPC art. 525** — impugnacao ao cumprimento (15 dias apos garantia)
-- **CC art. 406** (redacao Lei 14.905/2024) — Taxa Legal = Selic - IPCA
+- **CC art. 406 §§1º e 3º** (redação Lei 14.905/2024) + **Res. CMN 5.171/2024** — taxa legal = série BCB, zero se negativa
+- **Manual CJF (ed. jul./2026), item 4.2.1.1, Nota 4** — Selic capitalizada de forma simples
 - **Lei 14.905/2024** — em vigor desde 30/08/2024
-- **REsp 1.207.197 (EREsp)** — SELIC como juros legais pre Lei 14.905/2024
-- **Sumula 517 STJ** — multa do art. 523 incide tambem em cumprimento provisorio (com modulacoes)
-- **Tema 677 STJ** — termo inicial da multa do art. 523
+- **Tema 1.368 STJ** (repetitivo; reafirma REsp 1.795.982) — SELIC como taxa do art. 406 pre Lei 14.905/2024
+- **Sumula 517 STJ [VERIFICAR enunciado]** — multa do art. 523 incide tambem em cumprimento provisorio (com modulacoes)
+- **Tema 677 STJ [VERIFICAR]** — termo inicial da multa do art. 523
 
 ---
 

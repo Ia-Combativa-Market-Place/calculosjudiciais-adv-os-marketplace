@@ -3,7 +3,7 @@ name: atualizador-indices-cache
 description: >
   ATUALIZADOR-INDICES-CACHE — Atualiza um valor unico (R$) entre duas
   datas usando o cache local de indices oficiais. Aceita Selic, IPCA,
-  IPCA-E, INPC, TR e Taxa Legal CC406 (pos Lei 14.905/2024). Consulta
+  IPCA-E, INPC, IGP-DI, TR e Taxa Legal (CC406 e INPC). Consulta
   scripts/data/indices/<indice>-mensal.json. Se as datas estao
   DENTRO do range da tabela, devolve valor atualizado final + memoria
   de calculo. Se estao FORA, devolve formula explicita, link oficial
@@ -18,14 +18,9 @@ description: >
 
 ## 1. ESCOPO
 
-Skill atomica de atualizacao monetaria. Recebe um VALOR + DATA INICIAL
-+ DATA FINAL + INDICE e devolve o valor corrigido + memoria de calculo
-+ rastreabilidade da fonte (data de extracao do indice, range valido,
-url oficial).
-
-E o cerne da filosofia ANTI-HALUCINACAO do plugin: indices vivem em
-JSON commitado em `scripts/data/indices/`, e a skill NUNCA "lembra"
-de memoria — sempre le do arquivo.
+Recebe VALOR + DATA INICIAL + DATA FINAL + INDICE e devolve o valor
+corrigido, a memoria e a fonte (data de extracao, range, url). Indices
+so do JSON em `scripts/data/indices/`, nunca de memoria.
 
 ## 2. INPUT NECESSARIO
 
@@ -34,8 +29,8 @@ de memoria — sempre le do arquivo.
 | `valor` | sim | Em R$, formato decimal (ex: 12500.00) |
 | `data_inicial` | sim | YYYY-MM-DD ou YYYY-MM (mes/ano) |
 | `data_final` | sim | YYYY-MM-DD ou YYYY-MM ou "hoje" |
-| `indice` | sim | SELIC \| IPCA \| IPCA-E \| INPC \| TR \| TAXA_LEGAL_CC406 |
-| `juros_complementar` | opcional | Se houver juros a adicionar (ex: 1% am, taxa contratual) |
+| `indice` | sim | SELIC \| IPCA \| IPCA-E \| INPC \| IGP-DI \| TR \| TAXA_LEGAL_CC406 \| TAXA_LEGAL_INPC |
+| `juros_complementar` | opcional | Se houver juros a adicionar (ex: taxa fixada no titulo/contrato) |
 | `pro_rata_die` | opcional | true = aplica fracao do mes; false = mes cheio |
 
 ## 3. PROCESSAMENTO
@@ -50,6 +45,8 @@ indice_map = {
     "INPC": "scripts/data/indices/inpc-mensal.json",
     "TR": "scripts/data/indices/tr-mensal.json",
     "TAXA_LEGAL_CC406": "scripts/data/indices/taxa-legal-cc406.json",
+    "IGP-DI": "scripts/data/indices/igpdi-mensal.json",  # previd. 05/1996-08/2006
+    "TAXA_LEGAL_INPC": "scripts/data/indices/taxa-legal-inpc-previdenciaria.json",
 }
 ```
 
@@ -69,35 +66,44 @@ e `data_final` <= `range_final`.
 
 ### Passo 3 — Aplicar formula do indice
 
-#### SELIC (composta mensal)
+#### SELIC (capitalização SIMPLES — soma das taxas mensais)
+Manual CJF (ed. jul./2026), item 4.2.1.1, Nota 4 a: "capitalizada de forma simples",
+vedada a cumulação com juros de mora e com correção monetária.
 ```
-fator_acumulado = produto((1 + selic_mes/100) for mes in periodo)
-valor_atualizado = valor * fator_acumulado
+soma_selic = soma(selic_mes for mes in periodo)   # nunca produto
+valor_atualizado = valor * (1 + soma_selic/100)
 ```
+- Devedor privado (Nota 4 b): do mês seguinte à citação até o mês
+  anterior ao pagamento, + 1% no mês do pagamento.
+- Fazenda Pública (Nota 4 c): a Selic de cada mês entra no mês seguinte,
+  inclusive no mês do pagamento. Consolidação em 12/2021 com colunas
+  "Juros até 12/2021" e "Juros Selic" separadas (Nota 5).
 
-#### IPCA / IPCA-E / INPC (variacao percentual composta)
+#### IPCA / IPCA-E / INPC / IGP-DI / TR (fatores encadeados)
 ```
 fator_acumulado = produto((1 + indice_mes/100) for mes in periodo)
 valor_atualizado = valor * fator_acumulado
 ```
 
-#### TR (taxa referencial — geralmente baixa, composta)
+#### TAXA_LEGAL_CC406 (CC 406 §§1º e 3º, Lei 14.905/2024; Res. CMN 5.171/2024)
+NÃO é subtração Selic menos IPCA. Usar a série oficial do BCB (SGS 29543):
+taxa mensal com 6 casas = razão Fator Selic / Fator IPCA-15 do mês
+anterior − 1, zero se negativa (art. 406 §3º). Vigência 30/08/2024 (a
+taxa de ago/2024 vale para 30 e 31/08). Só juros: SEMPRE cumulada com
+IPCA (correção), nunca com Selic integral.
 ```
-fator_acumulado = produto((1 + tr_mes/100) for mes in periodo)
-valor_atualizado = valor * fator_acumulado
-```
-
-#### TAXA_LEGAL_CC406 (pos Lei 14.905/2024)
-```
-# Selic acumulada menos IPCA acumulado do mesmo periodo (piso zero)
-taxa_legal_mes = max(0, selic_mes - ipca_mes)
-fator_acumulado = produto((1 + taxa_legal_mes/100) for mes in periodo)
+# art. 6º: soma simples; mês parcial entra só pela fração incidente
+fracao = taxa_legal_mes * dias_incidentes / dias_corridos_mes
+soma_tl = soma(fracao for mes in periodo)  # mês cheio: fração = taxa
+juros = valor_corrigido_ipca * soma_tl/100  # ex.: ago/2024 = 2/31
+# TAXA_LEGAL_INPC (previd. x Fazenda desde 09/2025, Manual 4.3.2 N. 3):
+juros = valor_corrigido_inpc * soma_tl_inpc/100  # base INPC, não IPCA
 ```
 
 Se `juros_complementar` informado:
 ```
 juros_total = valor * taxa_juros_am * num_meses  # simples
-# ou composto se especificado
+# nunca composto sem cláusula expressa ou lei que o autorize
 valor_atualizado_final = valor_atualizado + juros_total
 ```
 
@@ -125,18 +131,20 @@ Sempre incluir:
 **Valor original:** R$ 12.500,00
 **Data inicial:** 2024-03-15
 **Data final:** 2026-04-30
-**Indice aplicado:** SELIC mensal composta
+**Índice aplicado:** SELIC mensal, soma simples (Manual CJF, Nota 4 a)
 **Periodo:** 25 meses + fracao
 
 ### Memoria de Calculo
 
-| Mes | Valor inicio (R$) | Indice (%) | Valor fim (R$) |
-|---|---:|---:|---:|
-| 2024-03 (15 dias) | 12.500,00 | 0,44 (pro-rata) | 12.555,00 |
-| 2024-04 | 12.555,00 | 0,89 | 12.666,74 |
-| 2024-05 | 12.666,74 | 0,80 | 12.768,07 |
-| ... | ... | ... | ... |
-| 2026-04 | ... | 1,02 | **R$ 14.927,12** |
+| Mês | Selic (%) | Soma acumulada (%) |
+|---|---:|---:|
+| 2024-03 (15 dias) | 0,44 (pro rata) | 0,44 |
+| 2024-04 | 0,89 | 1,33 |
+| 2024-05 | 0,80 | 2,13 |
+| ... | ... | ... |
+| 2026-04 | 1,02 | **19,42** |
+
+Valor final = 12.500,00 × (1 + 19,42%) = **R$ 14.927,50**
 
 ### Resultado Final
 
@@ -144,7 +152,7 @@ Sempre incluir:
 |---|---:|
 | Valor original | R$ 12.500,00 |
 | Indice acumulado periodo | + 19,42% |
-| Valor atualizado | **R$ 14.927,12** |
+| Valor atualizado | **R$ 14.927,50** |
 
 ### Rastreabilidade
 
@@ -186,8 +194,11 @@ manualmente via URL oficial.
 | 2026-07 | __% | https://... (preencher) |
 | 2026-08 | __% | https://... (preencher) |
 
-**Formula a aplicar:** valor_em_2026-04 * (1 + indice_2026-05/100)
-* (1 + indice_2026-06/100) * ... = valor_atualizado_final
+**Formula a aplicar:** soma simples, cada taxa somada uma vez:
+Selic integral: valor_original * (1 + soma_selic/100) (100; 10%+2% = 112,00).
+Taxa legal: valor_corrigido_ipca * (1 + soma_tl/100), pro rata incluso
+(100; IPCA 4%; 12% -> 104 * 1,12 = 116,48).
+IPCA/INPC/TR = fatores encadeados sobre o valor de 2026-04.
 
 > ⚠️ Validar contra fonte oficial antes de protocolar.
 ```
@@ -205,8 +216,8 @@ manualmente via URL oficial.
 ### Formula a aplicar
 
 ```
-fator_acumulado = produto((1 + indice_mes/100) for mes in periodo)
-valor_atualizado = valor_original * fator_acumulado
+soma_selic = soma(selic_mes for mes in periodo)  # simples, Nota 4 a
+valor_atualizado = valor_original * (1 + soma_selic/100)
 ```
 
 ### Fonte oficial a consultar manualmente
@@ -215,28 +226,24 @@ valor_atualizado = valor_original * fator_acumulado
 - **URL oficial:** https://www.bcb.gov.br/controleinflacao/historicotaxasjuros
 - **Periodo a coletar:** 2019-05 a 2023-11 (55 meses)
 
-### Sugestao operacional
-
-Solicitar release nova do plugin com extensao historica do
-cache OU usar calculadora oficial do BCB/IBGE para o periodo
-historico.
+Sugestao: release nova do plugin ou calculadora oficial BCB/IBGE.
 
 > ⚠️ Validar contra fonte oficial antes de protocolar.
 ```
 
 ## 5. FUNDAMENTACAO LEGAL
 
-- **CC art. 406 paragrafo unico** (red. Lei 14.905/2024) —
-  Taxa Legal = Selic - IPCA, piso zero
+- **CC art. 406 §§1º e 3º** (red. Lei 14.905/2024) + **Res. CMN
+  5.171/2024** — taxa legal = série BCB SGS 29543, zero se negativa
 - **CTN art. 161** — Selic aplicavel em tributos federais
 - **Lei 9.430/96** — Selic acumulada + 1% mes do recolhimento
+- **EC 113/2021 art. 3º** — Selic única contra a Fazenda desde 12/2021
+- **Manual CJF (ed. jul./2026)** — Selic simples (4.2.1.1, Notas 4 e 5); taxa legal INPC da previdenciária desde 09/2025 (4.3.2, Nota 3)
 - **Tema 810 STF** — IPCA-E em condenacoes da Fazenda
 - **Tema 905 STJ** — juros e correcao Fazenda Publica
-- **ADC 58/59 STF** — IPCA-E + Selic em trabalhista (ate
-  29/08/2024)
+- **Tema 1.368 STJ** — art. 406 antes de 30/08/2024 = Selic
+- **ADC 58/59 STF** — trabalhista (Selic ate 29/08/2024)
 - **Lei 8.245/91** — locacao, indice contratual
-- **Manual de Calculos CJF** — atualizacao em benefico
-  previdenciario
 
 ## 6. AVISOS OBRIGATORIOS NO OUTPUT
 
@@ -245,8 +252,9 @@ historico.
    link
 3. ⚠️ Para juros complementares, conferir se o titulo prevê
    (contrato, sentenca, lei)
-4. ⚠️ Para Taxa Legal CC406, lembrar que e vigente APENAS a
-   partir de 30/08/2024 — antes disso, juros de 1% am simples
+4. ⚠️ Taxa Legal CC406 so a partir de 30/08/2024. Divida civil
+   anterior: Selic (art. 406, Tema 1.368 STJ), salvo taxa fixada
+   no titulo/contrato — nunca 1% am por padrao
 5. ⚠️ Indice mensal nao captura variacao intra-mes —
    pro_rata_die e aproximacao
 

@@ -3,12 +3,12 @@ name: calculo-rpv-precatorio
 description: >
   CALCULO-RPV-PRECATORIO — Estrutura memoria de calculo de RPV
   (Requisicao de Pequeno Valor) e precatorio contra Fazenda Publica
-  (CPC 534-535, CF 100, ADCT 97). Aplica IPCA-E como correcao monetaria
-  (Tema 810 STF) + juros conforme natureza do credito (poupanca ate
-  Lei 11.960/2009, depois remuneracao da caderneta de poupanca,
-  conforme Tema 905 STJ — observar marcos da EC 113/2021). Define
-  rito (RPV ate 60 SM federal, limites estaduais/municipais variam
-  conforme lei local). NUNCA gera indices hardcoded — sempre consulta
+  (CPC 534-535, CF 100, ADCT 97). Ate 12/2021 (Tema 905): INPC
+  previdenciario, IPCA-E assistencial/adm.; Selic da EC 113 ate 08/2025;
+  de 09/2025 a expedicao, correcao + taxa legal (Tema 1.419; Manual CJF
+  jul./2026); depois, EC 136 + Res. CJF 983/2026: IPCA + 2% a.a. ou
+  Selic sobre o consolidado, o menor. Define rito (RPV ate 60 SM
+  federal, limites estaduais/municipais por lei local). NUNCA gera indices hardcoded — sempre consulta
   scripts/data/indices/*.json. Use quando o advogado mencionar
   "RPV", "precatorio", "execucao contra Fazenda", "cumprimento contra
   ente publico", "Uniao/Estado/Municipio", "expedir oficio
@@ -24,10 +24,10 @@ sentenca contra **Fazenda Publica** (Uniao, Estados, DF, Municipios,
 autarquias, fundacoes publicas) com expedicao de RPV ou Precatorio.
 
 Cobre:
-- Atualizacao monetaria pos-transito conforme Tema 810 STF (IPCA-E
-  para debito nao tributario; SELIC para tributario)
-- Juros moratorios conforme natureza + marcos legislativos (Lei
-  11.960/2009, EC 113/2021, Lei 14.905/2024)
+- Correcao pela natureza (Tema 905; Manual CJF ed. jul./2026): INPC
+  previdenciario; IPCA-E/IPCA-15 assistencial/adm.; Selic tributario
+- Juros por natureza e marcos (Lei 11.960/2009, EC 113, Tema 1.419,
+  EC 136, Res. CJF 983/2026)
 - Triagem RPV vs Precatorio conforme valor + ente
 - Memoria pronta para expedicao do oficio requisitorio (CPC 535 §3º)
 
@@ -43,36 +43,40 @@ verbas trabalhistas (essas podem ter regime proprio).
    tributario) — define indices
 3. **Valor da condenacao** + data-base + transito em julgado
 4. **Houve impugnacao? Resultado?** (CPC 535)
-5. **Lei estadual/municipal aplicavel para teto de RPV** (se nao
-   federal)
-6. **Quantidade de exequentes** (no caso de litisconsorcio, valor
-   individual ≤ teto pode habilitar RPV individualizada)
-7. **Houve fracionamento indevido?** (Sumula Vinculante 47 STF)
+5. **Lei local do teto de RPV** (se nao federal)
+6. **Quantidade de exequentes** (RPV por credor se valor ≤ teto)
+7. **Houve fracionamento indevido?** (CF art. 100 §8º)
 
 ---
 
 ## 3. PROCESSAMENTO — CHECKLIST
 
-### 3.1 Definir indice de correcao monetaria (Tema 810 STF)
+### 3.1 Definir indice de correcao ate 12/2021 (Tema 905 STJ)
 
 | Natureza do credito | Indice aplicavel | Fonte |
 |---|---|---|
 | **Tributario** (repeticao indebito federal) | SELIC | scripts/data/indices/selic-mensal.json |
-| **Nao tributario, alimentar** | IPCA-E | scripts/data/indices/ipca-e-mensal.json |
+| **Previdenciario** (RGPS) | INPC desde 09/2006; IGP-DI 05/1996-08/2006 (Manual 4.3.1.1) | inpc-mensal.json, igpdi-mensal.json |
+| **Nao tributario, alimentar** (assistencial, servidor) | IPCA-E | scripts/data/indices/ipca-e-mensal.json |
 | **Nao tributario, comum** | IPCA-E (Tema 810) | scripts/data/indices/ipca-e-mensal.json |
 
 ### 3.2 Definir juros moratorios (Tema 905 STJ + marcos)
 
 | Periodo | Juros aplicaveis |
 |---|---|
-| Ate 29/06/2009 | 1% am (Decreto-Lei 2.322/87) ou 6% aa (CC) conforme natureza |
-| 30/06/2009 ate 08/12/2021 | Remuneracao da poupanca (Lei 11.960/2009 art. 1º-F) |
-| 09/12/2021 (EC 113/2021) em diante para Fazenda | SELIC (englobando correcao + juros para Fazenda Publica) |
-| Verbas alimentares federais (RE 870.947) | Juros equivalentes poupanca + IPCA-E ate EC 113/2021 |
+| Ate 06/2009 | Previdenciária: 1% am (DL 2.322/87); demais: Manual 4.2.2 |
+| 07/2009 a 04/2012 | 0,5% am simples (Lei 11.960/2009 art. 1º-F) |
+| 05/2012 a 11/2021 | Poupança (Lei 12.703/2012) |
+| 12/2021 a 08/2025 | Selic única, soma simples (EC 113 art. 3º); a do mês entra no seguinte (a de 08/2025 em 09/2025); consolidar em 12/2021 (Nota 5) |
+| 09/2025 até a expedição | Previdenciária: INPC + taxa legal com dedução do INPC; assist./adm.: IPCA-15 + taxa legal SGS 29543 (Tema 1.419; Manual 4.2.2 e 4.3.2); a do mês entra no seguinte |
+| Expedição -> pagamento (União, desde 09/2025) | IPCA sobre principal + juros e 2% a.a. simples só sobre o principal, OU Selic sobre o consolidado (principal + juros não Selic): o MENOR (Res. CJF 983 art. 7º §3º III). Selic nunca sobre juros Selic (§4º). Sem juros no art. 100 §5º CF (§2º) |
+| Idem — Est./DF/Mun. (desde 08/2025) | ADCT 97 §§16 e 16-A; Res. 983 art. 7º §7º III |
+| Tributário | Selic em todas as fases (art. 3º §2º) |
 
-⚠️ EC 113/2021 mudou regime: a partir de 09/12/2021, para
-condenacoes da Fazenda Publica, **SELIC engloba correcao + juros**
-(deixar de aplicar IPCA-E + poupanca em duplicidade).
+⚠️ Requisição federal com data-base entre 12/2021 e 08/2025: Selic até
+08/2025 (Res. 983 art. 7º §3º II), depois §3º III. Estadual/municipal
+expedido antes de 08/2025: Res. CNJ 303. Limite de RPV pelo valor
+atualizado até a transmissão (art. 3º §4º). [VERIFICAR] ADI 7873.
 
 ### 3.3 Triagem RPV x Precatorio (CF 100 + leis especificas)
 
@@ -85,25 +89,13 @@ condenacoes da Fazenda Publica, **SELIC engloba correcao + juros**
 ⚠️ Se nao houver lei estadual/municipal: aplica-se 40 SM (Estados) e
 30 SM (Municipios) por forca do ADCT art. 87.
 
-⚠️ **Sumula Vinculante 47 STF:** vedado fracionamento, repartido ou
-quebra do valor da execucao para fins de enquadramento em RPV. Em
-litisconsorcio, cada credor pode ter sua RPV se valor individual ≤
-teto.
+⚠️ **CF art. 100 §8º:** vedado fracionar a execucao para enquadrar
+em RPV; em litisconsorcio, RPV por credor se valor ≤ teto.
 
-### 3.4 Atualizar valor e calcular juros
+### 3.4 Atualizar e compor
 
-Segmentar em periodos conforme marcos da secao 3.2. Para cada
-periodo:
-```
-valor_corrigido = valor_anterior × (acumulado_indice_periodo)
-juros_periodo = base × taxa × tempo
-```
-
-### 3.5 Compor total
-
-```
-total_RPV_ou_precatorio = principal_corrigido + juros - pagamentos_parciais
-```
+Fatiar pelos marcos de 3.2 (cada fatia, seu regime). Total =
+principal corrigido + juros - pagamentos parciais (ver tabelas em 4).
 
 ---
 
@@ -124,22 +116,24 @@ total_RPV_ou_precatorio = principal_corrigido + juros - pagamentos_parciais
 |---|---|
 | Valor da condenacao | R$ [X] em [data-base] |
 | Transito em julgado | [data] |
-| Indice correcao monetaria | [IPCA-E / SELIC] (Tema 810 STF) |
+| Correcao ate 12/2021 (Tema 905) | [INPC previdenciario / IPCA-E assistencial-adm. / SELIC tributario] |
 | Marco EC 113/2021 atravessa? | [sim/nao] — segmentar se sim |
 | Teto RPV aplicavel | [X SM] = R$ [valor] (lei [Lei 10.259/2001 art. 17 ou estadual/municipal X]) |
 | Lei estadual/municipal | [link] |
 
 ### Tabela 1 — Atualizacao monetaria
 
-| Mes/Ano | Indice [IPCA-E/SELIC] | Acumulado | Valor corrigido |
+| Mes/Ano | Indice [INPC/IPCA-E/SELIC] | Acumulado | Valor corrigido |
 |---|---|---|---|
 | [data-base] | _____ | 1,000000 | R$ [valor original] |
 | ... | _____ | _____ | _____ |
 | 08/12/2021 (marco EC 113) | _____ | _____ | R$ ___ |
-| 09/12/2021 em diante | (SELIC engloba juros) | _____ | _____ |
+| 12/2021 -> 08/2025 | Selic (engloba juros, soma simples) | _____ | _____ |
+| 09/2025 -> expedição | INPC (previd.) ou IPCA-15 | _____ | _____ |
+| expedição -> pagamento | IPCA (2% a.a. na Tabela 2) | _____ | _____ |
 | [data final] | _____ | _____ | **R$ ___** |
 
-**Fonte:** scripts/data/indices/[ipca-e-mensal.json / selic-mensal.json]
+**Fonte:** scripts/data/indices/[inpc / ipca-e / selic]-mensal.json
 
 ### Tabela 2 — Juros moratorios
 
@@ -147,10 +141,18 @@ total_RPV_ou_precatorio = principal_corrigido + juros - pagamentos_parciais
 |---|---|---|---|
 | [transito] -> 29/06/2009 | 1% am / 6% aa (CC) | [base] | R$ ___ |
 | 30/06/2009 -> 08/12/2021 | Poupanca | [base] | R$ ___ |
-| 09/12/2021 -> [data final] | (englobado pela SELIC) | — | (zero — ja contado em correcao) |
+| 12/2021 -> 08/2025 | (englobado pela SELIC) | — | zero |
+| 09/2025 -> expedição | taxa legal (INPC ou SGS 29543) | principal corrigido | R$ ___ |
+| expedição -> pagamento | 2% a.a. simples; zero no art. 100 §5º CF | principal | R$ ___ |
 | **Total juros separados** | | | **R$ ___** |
 
-**Fonte:** Tema 905 STJ + RE 870.947 + EC 113/2021
+**O menor no período** (Res. CJF 983 art. 7º §3º III): V_ipca =
+(principal + juros) × fator IPCA + principal × fator × 2%/12 por mês fora
+da graça; V_selic = (principal + juros não Selic) × (1 + soma Selic) +
+juros Selic. Vale o menor. O Prov. CNJ 207 art. 2º III compara no mês e
+põe a Selic só sobre o principal: [VERIFICAR] se o tribunal o seguir.
+
+**Fonte:** Tema 905 STJ + EC 113/2021 + Tema 1.419 STF + EC 136/2025 + Res. CJF 983/2026
 
 ### Triagem RPV vs Precatorio
 
@@ -169,8 +171,9 @@ Caminho: peticionar [CPC 535 §3º] requerendo expedicao do
 
 | Verba | Valor |
 |---|---|
-| Principal corrigido (IPCA-E ate EC 113 + SELIC depois) | R$ ___ |
-| Juros separados (ate 08/12/2021) | R$ ___ |
+| Principal corrigido (Tabela 1) | R$ ___ |
+| Juros ate 12/2021 + Selic + taxa legal (Nota 5) | R$ ___ |
+| Juros EC 136 (Tabela 2; ou Selic sobre o consolidado, se menor) | R$ ___ |
 | Pagamentos parciais (-) | -R$ ___ |
 | **TOTAL EM [data]** | **R$ ___** |
 ```
@@ -186,11 +189,12 @@ Caminho: peticionar [CPC 535 §3º] requerendo expedicao do
 - **Lei 12.153/2009** — juizado fazenda estadual/municipal
 - **Lei 11.960/2009** — remuneracao da poupanca (vigente 30/06/2009 a 08/12/2021)
 - **EC 113/2021** — SELIC engloba correcao + juros para Fazenda
-- **Lei 14.905/2024** — Taxa Legal CC 406 (sem impacto direto na Fazenda, que segue EC 113)
-- **Tema 810 STF** — IPCA-E para correcao de debitos nao tributarios da Fazenda
-- **RE 870.947** — natureza alimentar / juros equivalentes a poupanca
-- **Tema 905 STJ** — criterios de correcao + juros (ate vigencia EC 113)
-- **Sumula Vinculante 47 STF** — vedacao fracionamento RPV/precatorio
+- **Lei 14.905/2024** + **ARE 1.557.312 (Tema 1.419 STF)** — taxa legal contra a Fazenda desde 09/2025, até a expedição (Manual CJF ed. jul./2026)
+- **EC 136/2025** + **Res. CJF 983/2026 art. 7º** + **Provimento CNJ 207/2025** — requisitório ([VERIFICAR] ADI 7873)
+- **Tema 810 STF** — IPCA-E em debitos nao tributarios (previdenciario: INPC)
+- **Tema 905 STJ** — ate 12/2021: INPC previdenciario, IPCA-E assistencial, + poupanca
+- **CF art. 100 §8º** — vedacao de fracionamento p/ RPV
+- **SV 47 STF** — honorarios: verba alimentar, RPV/precatorio
 - **Sumula Vinculante 17 STF** — juros entre expedicao e pagamento de precatorio (regime ate EC 113)
 
 ---
@@ -200,31 +204,19 @@ Caminho: peticionar [CPC 535 §3º] requerendo expedicao do
 ```
 ⚠️ CONFERIR INDICES CONTRA TABELA OFICIAL VIGENTE ANTES DE PROTOCOLAR
 
-1. IPCA-E — conferir contra IBGE
-   (ibge.gov.br/estatisticas/economicas/precos-e-custos)
-   — esta skill consulta cache local com range definido em
-   scripts/data/indices/ipca-e-mensal.json.
+1. INPC/IPCA-E — conferir contra IBGE (range do cache local).
 
 2. SELIC — conferir contra BCB (bcb.gov.br/controleinflacao).
 
-3. EC 113/2021 entrou em vigor em 09/12/2021. Se calculo
-   atravessa essa data, SEGMENTAR em 2 periodos. NAO aplicar
-   IPCA-E + poupanca em duplicidade apos essa data.
+3. SEGMENTAR em 12/2021 (EC 113), 09/2025 (Tema 1.419) e na
+   expedicao (EC 136). Sem indice + juros em duplicidade com a Selic.
 
-4. Lei estadual/municipal sobre teto de RPV: conferir publicacao
-   oficial do ente. Padrao supletivo (ADCT 87): 40 SM Estados,
-   30 SM Municipios.
+4. Teto de RPV estadual/municipal: lei local publicada (3.3).
 
-5. Salario minimo de referencia: usar valor vigente na data da
-   expedicao do oficio requisitorio (interpretacao majoritaria),
-   nao o da data-base do calculo.
+5. Salario minimo de referencia: o vigente na expedicao do
+   requisitorio (majoritario), nao o da data-base.
 
-6. Sumula Vinculante 47: vedado fracionar o valor da execucao
-   para enquadrar em RPV. Em litisconsorcio, cada credor pode ter
-   sua RPV se valor individual ≤ teto.
-
-7. CONFERIR LEI ESTADUAL/MUNICIPAL aplicavel — varia muito entre
-   entes; alguns Estados ja superaram 40 SM.
+6. CF art. 100 §8º (ver 3.3).
 ```
 
 ---
@@ -244,7 +236,6 @@ Caminho: peticionar [CPC 535 §3º] requerendo expedicao do
 | Peticionar cumprimento contra Fazenda | `/execucao cumprimento-sentenca` | `execucao-adv-os` (Kirvano) |
 | Defender Fazenda (impugnacao CPC 535) | `/execucao embargos-execucao` | `execucao-adv-os` (Kirvano) |
 | Auditar com Suprema Corte R1-R4 | `/ia-combativa suprema-corte-r1-r4` | `ia-combativa-adv-os` (Kirvano) |
-| Buscar jurisprudencia Tema 810 / RE 870.947 | `/juris buscar Tema 810 STF` | `juris-adv-os` (Kirvano) |
 
 > Se plugin nao instalado, copiar memoria de calculo acima e usar manualmente.
 
@@ -252,10 +243,11 @@ Caminho: peticionar [CPC 535 §3º] requerendo expedicao do
 
 ## 8. PROIBICOES
 
-1. NUNCA aplicar IPCA-E + poupanca em duplicidade pos EC 113/2021
-2. NUNCA usar SELIC para credito nao tributario pre EC 113/2021
-   (contradiz Tema 810)
-3. NUNCA fracionar valor da execucao para enquadrar RPV (SV 47 STF)
+1. NUNCA aplicar indice + poupanca em duplicidade pos EC 113/2021;
+   nem IPCA-E em credito previdenciario ate 12/2021 (INPC, Tema 905)
+2. NUNCA usar SELIC para credito nao tributario de 07/2009 a 11/2021
+   (Tema 810; Manual 4.2.2)
+3. NUNCA fracionar valor da execucao para enquadrar RPV (CF art. 100 §8º)
 4. NUNCA inventar teto estadual/municipal sem consultar lei local
 5. NUNCA gerar indice de memoria — sempre consultar
    `scripts/data/indices/*.json`

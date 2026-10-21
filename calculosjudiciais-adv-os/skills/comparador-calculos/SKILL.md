@@ -71,9 +71,11 @@ peso especifico no diagnostico.
 
 Para cada verba pareada:
 - `gap = valor_a - valor_b` (positivo = A maior)
-- Classificar tamanho do gap:
-  - `< 1%` do total: 🟢 OK (arredondamento)
-  - `1% a 5%`: 🟡 atencao
+- Causa antes do tamanho: divergencia de regime, indice, juros
+  ou verba (Passo 3) e 🔴 em qualquer % (TRD omitida: 101 vs
+  100 = 0,99%, ainda 🔴). Sem ela:
+  - `< 1%` com arredondamento comprovado: 🟢 OK
+  - `< 1%` sem comprovar, ou `1% a 5%`: 🟡 atencao
   - `> 5%`: 🔴 alerta
 
 ### Passo 3 — Diagnosticar causa provavel de cada divergencia
@@ -110,7 +112,9 @@ listar pontos a conferir.
 
 | Cenario | Recomendacao |
 |---|---|
-| Gap percentual < 1% | Aceitar — diferenca de arredondamento |
+| Divergencia de regime, indice ou juros (qualquer %) | Impugnar o ponto |
+| Gap < 1% + arredondamento comprovado | Aceitar — diferenca de arredondamento |
+| Gap < 1% sem causa comprovada | Pedir memoria antes de aceitar |
 | Gap percentual 1-5% + verbas todas presentes | Negociar topicos especificos |
 | Gap percentual > 5% OU verba omitida | Impugnar formalmente + pedir nova conta |
 | Sentenca claramente nao seguida por um lado | Embargos a execucao ou agravo |
@@ -133,7 +137,7 @@ listar pontos a conferir.
 |---|---:|---:|---:|---:|:---:|
 | Adicional insalubridade 20% | R$ 7.037,07 | R$ 6.890,12 | +146,95 | +2,1% | 🟡 |
 | 13o proporcional | R$ 3.450,00 | R$ 0,00 | +3.450,00 | — | 🔴 OMITIDA EM B |
-| Ferias + 1/3 | R$ 4.200,00 | R$ 4.150,00 | +50,00 | +1,2% | 🟢 |
+| Ferias + 1/3 | R$ 4.200,00 | R$ 4.150,00 | +50,00 | +1,2% | 🟡 |
 | FGTS + 40% | R$ 8.900,00 | R$ 7.200,00 | +1.700,00 | +19,1% | 🔴 |
 | Juros (total) | R$ 359,35 | R$ 1.207,80 | -848,45 | -70% | 🔴 |
 | **TOTAL GERAL** | **R$ 23.946,42** | **R$ 19.447,92** | **+4.498,50** | **+18,8%** | 🔴 |
@@ -212,7 +216,7 @@ oficial.
   obscuridade/contradicao
 - **CPC 535-536** — embargos a execucao
 - **ADC 58/59 STF** — IPCA-E + Selic em trabalhista
-- **Lei 14.905/2024** — Taxa Legal CC 406 par. unico
+- **Lei 14.905/2024** — Taxa Legal CC 406 §§1º e 3º (Lei 14.905/2024; Res. CMN 5.171/2024 — série BCB 29543)
 - **Sumula 368 TST** itens II, IV, V — INSS + IRPF
 - **Sumula 362 STJ** — atualizacao dano moral da data do
   arbitramento

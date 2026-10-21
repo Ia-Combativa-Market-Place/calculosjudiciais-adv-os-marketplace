@@ -100,15 +100,20 @@ Ao classificar, AVALIE e PROPAGUE no output:
 
 | Marco | Data corte | Impacta |
 |---|---|---|
-| **Lei 14.905/2024** (Taxa Legal CC 406) | vigencia 30/08/2024 | TODOS os calculos civeis pos-30/08/2024 usam Taxa Legal (Selic - IPCA) em vez de 1% am |
-| **ADC 58/59 STF** | junho/2020 (acordao) + aplicacao retroativa | Trabalhistas: IPCA-E pre-ajuizamento + Selic pos-ajuizamento (sem 1% am cumulativo) |
+| **Lei 14.905/2024** (Taxa Legal CC 406) | vigencia 30/08/2024 | Cálculos cíveis a partir de 30/08/2024: IPCA + taxa legal (série BCB SGS 29543, Res. CMN 5.171/2024, zero se negativa) em vez de 1% am. Fazenda (inclui INSS): só desde 09/2025, até a expedição (Tema 1.419, abaixo) |
+| **ADC 58/59 STF** | junho/2020 (acordao) + aplicacao retroativa | Trabalhistas: IPCA-E + juros do art. 39 caput Lei 8.177/91 (TRD acumulada) pre-ajuizamento, salvo titulo diverso; Selic do ajuizamento a 29/08/2024 (sem 1% am cumulativo); desde 30/08/2024 IPCA + taxa legal |
 | **EC 103/2019** (Reforma Previdenciaria) | 13/11/2019 | Calculos de RMI mudam regra de transicao |
 | **Lei 13.467/2017** (Reforma Trabalhista) | 11/11/2017 | Intervalo intrajornada vira indenizatorio + so tempo suprimido |
-| **Tema 810 STF** | 2018 | IPCA-E em condenacoes da Fazenda |
-| **Tema 905 STJ** | 2018 | Juros poupanca em condenacoes da Fazenda ate 30/06/2009 → Selic depois |
+| **Tema 810 STF** | 2018 | IPCA-E em condenacoes nao tributarias da Fazenda, salvo previdenciarias (INPC, Tema 905) |
+| **Tema 905 STJ** | 2018 | Fazenda ate 11/2021, pela natureza: previdenciaria INPC desde 09/2006 (IGP-DI 05/1996-08/2006); assistencial/adm. IPCA-E; tributaria Selic. Juros previd.: 1% am ate 06/2009, 0,5% ate 04/2012, poupanca depois (Manual CJF ed. jul./2026, 4.3.2) |
+| **EC 113/2021** art. 3º | 09/12/2021 | Fazenda: Selic unica, soma simples, ate a competencia 08/2025 (computada em 09/2025) |
+| **Tema 1.419 STF** (ARE 1.557.312) | 09/2025 | Fazenda, ate a expedicao: previdenciaria INPC + taxa legal com deducao do INPC; assist./adm. IPCA-15 + SGS 29543 (Manual CJF ed. jul./2026). Tributaria: Selic |
+| **EC 136/2025** + Res. CJF 983/2026 | vigente 10/09/2025 | Requisitorio, da expedicao ao pagamento: IPCA + 2% a.a. ou Selic sobre o consolidado, o menor ([VERIFICAR] ADI 7873). **Federal** desde 09/2025 (data-base anterior: Selic ate 08/2025, art. 7º §3º II); **Est./DF/Mun.** desde 08/2025. Tributario: Selic |
 
 Se data de fatos do caso atravessa qualquer marco → setar
 `marco_intertemporal.<flag>: true` e ALERTAR a skill downstream.
+No marco EC 136, propagar tambem a **esfera** do ente e a **data da expedicao**
+(ex.: federal expedido em 2024 = Selic ate 08/2025, EC 136 de 09/2025).
 
 ## 5. NATUREZA DA RELACAO (sempre flaggar)
 
@@ -145,7 +150,7 @@ classificacao:
     data_transito_julgado: "YYYY-MM-DD"
     fonte_calculo: original
   pre_requisitos:
-    - identificar-tj-aplicavel (UF: SP, comarca: Sao Paulo)
+    - "identificar-tj-aplicavel (UF: SP, comarca: Sao Paulo)"
     - calculos-onboarding (verificar persona)
   observacoes_anti_halucinacao:
     - "Verificar tabela de correcao do TJSP em <url oficial>"

@@ -18,9 +18,8 @@ description: >
 
 ## 1. ESCOPO
 
-Killer feature. PJE-Calc Cidadao e gerador oficial CSJT/CNJ pra
-liquidacao trabalhista — seus PDFs chegam da contadoria ou da parte
-adversa. Esta skill:
+PJE-Calc Cidadao e o gerador oficial CSJT/CNJ da liquidacao
+trabalhista. Esta skill:
 
 1. **Le** o PDF (caminho local) via parser Python local
 2. **Estrutura** metadata + resumo de verbas + criterios aplicados
@@ -71,14 +70,17 @@ O parser:
 ### Passo 3 — Auditoria automatica (checklist canonico)
 
 #### Check 1 — ADC 58/59 STF + Lei 14.905/2024 (correcao + juros)
-- Se `criterios.indice_correcao_pre` mencionar **IPCA-E ate
-  ajuizamento** → OK
+- Pre-ajuizamento com **IPCA-E + juros do art. 39 caput Lei
+  8.177/91 (TRD acumulada)** → OK; sem esses juros, salvo titulo
+  diverso → 🔴 ALERTA. 🟢 so com evidencia dos juros TRD (ou da
+  excecao do titulo): 100, IPCA-E 0, TRD 1% → 101,00, nao 100,00
 - Se `criterios.indice_correcao_pos` mencionar **Selic a partir
   do ajuizamento** ATE 29/08/2024 → OK
 - Se ha verba com periodo posterior a 30/08/2024 e `criterios.
-  fundamento_juros_pos_2024` NAO menciona CC 406 paragrafo unico
+  fundamento_juros_pos_2024` NAO menciona CC 406 §1º
   (Lei 14.905/2024) → 🔴 ALERTA
-- Se calculo aplicar TR ou taxa antiga → 🔴 ALERTA grave
+- TR como correcao, ou taxa antiga → 🔴 ALERTA grave (TRD so
+  como juros pre-judiciais)
 
 #### Check 2 — Sumula 368 TST itens IV/V (contribuicao social)
 - Contribuicao previdenciaria deduzida ANTES dos juros → OK
@@ -90,8 +92,8 @@ O parser:
 - IRPF aplicado pela **tabela progressiva acumulada** (regime
   de competencia) e nao mes a mes → OK
 - IRPF aplicado mes-a-mes (regime de caixa) sobre verbas em
-  atraso → 🔴 ALERTA (Sum. 368 TST item II + REsp 1118429
-  rito repetitivo)
+  atraso → 🔴 ALERTA (Sum. 368 TST item II +
+  REsp 1118429 [VERIFICAR] rito repetitivo)
 
 #### Check 4 — Juros pos-deducao de contribuicao social
 - Base de juros calculada APOS deducao da contribuicao
@@ -106,11 +108,11 @@ O parser:
 - Se valor utilizado divergir em mais de 0.05 percentual do
   cache → 🔴 ALERTA (provavel digitacao errada)
 
-#### Check 6 — Marco intertemporal de juros (se aplicavel)
-- Verbas pre-Reforma Trabalhista (anterior a 11/11/2017) →
-  juros 1% am simples (CLT 39 §1º) ate 10/11/2017, depois
-  Selic
-- Verbas pos-Reforma → Selic desde sempre
+#### Check 6 — Marcos intertemporais (ajuizamento e 30/08/2024)
+- Mesmas fatias do Check 1 para toda verba, pre ou pos-Reforma
+  (ADC 58/59): IPCA-E + juros TRD ate o ajuizamento; Selic simples, sem
+  correcao a parte, ate 29/08/2024; IPCA + taxa legal desde 30/08/2024
+- 1% am apos o ajuizamento, ou Selic sem corte em 30/08/2024 → 🔴 ALERTA
 
 #### Check 7 — Aliquota INSS empresarial
 - Confirmar `criterios.aliquota_inss_empresa` = 0.20 (default)
@@ -124,9 +126,8 @@ O parser:
 
 ### Passo 4 — Quantificar divergencias
 
-Para cada 🔴 ALERTA, estimar **gap em R$** comparado ao calculo
-correto. Ex: "Juros calculados sobre bruto invez de pos-INSS
-infla resultado em ~ R$ 1.247,33 a maior contra o reclamado."
+Para cada 🔴 ALERTA, estimar **gap em R$** contra o calculo
+correto (ex.: juros sobre bruto, nao pos-INSS → R$ 1.247,33 a maior).
 
 ### Passo 5 — Sugestao de proximos passos
 
@@ -161,23 +162,25 @@ infla resultado em ~ R$ 1.247,33 a maior contra o reclamado."
 
 | Item | Valor |
 |---|---|
-| Indice correcao pre-ajuizamento | IPCA-E ate 29/01/2024 |
-| Indice correcao pos-ajuizamento | Selic a partir de 30/01/2024 |
+| Ajuizamento | [10/10/2022] |
+| Pre-ajuizamento | IPCA-E + juros TRD (Lei 8.177/91 art. 39 caput) ate 09/10/2022 |
+| Indice pos-ajuizamento | Selic simples de 10/10/2022 a 29/08/2024 |
+| Desde 30/08/2024 | IPCA + taxa legal BCB SGS 29543 (soma simples) |
 | Sumula aplicada | Sumula 381 TST |
 | Aliquota INSS empresa | 20% |
-| Marco juros pos Lei 14.905 | 30/01/2024 |
-| Fundamento juros pos-2024 | CC 406 paragrafo unico (Lei 14.905/2024) |
+| Marco juros pos Lei 14.905 | 30/08/2024 |
+| Fundamento juros pos-2024 | CC 406 §§1º e 3º (Lei 14.905/2024) |
 
 ### ✅ Checklist de Auditoria
 
 | # | Check | Status | Observacao |
 |---|---|---|---|
-| 1 | ADC 58/59 STF aplicada corretamente | 🟢 OK | IPCA-E + Selic pos ajuizamento |
+| 1 | ADC 58/59 STF aplicada corretamente | 🟢 OK | IPCA-E + juros TRD pre-judiciais conferidos; Selic ate 29/08/2024; IPCA + taxa legal depois |
 | 2 | Sumula 368 TST itens IV/V (INSS) | 🟢 OK | Deducao antes dos juros |
 | 3 | IRPF tabela progressiva acumulada | 🟢 OK | Lei 7.713/88 art 12-A |
 | 4 | Juros sobre base pos-deducao INSS | 🟢 OK | |
-| 5 | Indices conferem com cache local | 🟢 OK | Cruzado com selic-mensal.json |
-| 6 | Marco intertemporal pre/pos-Reforma | 🟢 OK | |
+| 5 | Indices conferem com cache local | 🟢 OK | Cruzado com selic-mensal.json e taxa-legal-cc406.json |
+| 6 | Marcos ajuizamento e 30/08/2024 | 🟢 OK | Fatias conferidas |
 | 7 | Aliquota INSS empresarial | 🟢 OK | 20% padrao |
 | 8 | Aritmetica total bruto vs geral | 🟢 OK | Tolerancia respeitada |
 
@@ -214,25 +217,25 @@ da CLT (8 dias), MANIFESTAR-SE SOBRE OS CALCULOS DE LIQUIDACAO:
 ## 5. FUNDAMENTACAO LEGAL
 
 - **CLT 879 e § 2º** — liquidacao + prazo 8 dias
-- **CLT 39 § 1º** — juros legais 1% am (pre-Reforma)
+- **Lei 8.177/91 art. 39 caput** — juros pre-judiciais (TRD
+  acumulada) + IPCA-E (TST SDI-1 RR 713-03.2010.5.04.0029)
 - **CF 100** — precatorios
-- **ADC 58 e 59 STF** (DJe 07/04/2020) — IPCA-E ate ajuizamento + Selic apos
+- **ADC 58 e 59 STF** (DJe 07/04/2021) — IPCA-E (+ juros art. 39 caput) ate ajuizamento + Selic apos
 - **Lei 14.905/2024** — Taxa Legal CC 406 (vigencia 30/08/2024)
 - **Sumula 368 TST** itens II, IV e V — INSS + IRPF
 - **Lei 7.713/88 art. 12-A** — IRPF acumulado em RRA
-- **REsp 1.118.429/SP** (repetitivo) — competencia IRPF
-- **CC 406 par. unico** (Lei 14.905) — Taxa Legal = Selic - IPCA
+- **REsp 1.118.429/SP [VERIFICAR]** (repetitivo) — competencia IRPF
+- **CC 406 §§1º e 3º** (Lei 14.905) + **Res. CMN 5.171/2024** — taxa legal = série BCB SGS 29543, zero se negativa
 - **NBC PP 01 (CFC)** — base pericia contabil
 
 ## 6. AVISOS OBRIGATORIOS NO OUTPUT
 
 1. ⚠️ Validar contra fonte oficial antes de protocolar
 2. ⚠️ Auditoria automatizada nao substitui contadoria
-3. ⚠️ Prazo CLT 879 § 2º — 8 dias corridos
-4. ⚠️ Se polo cliente = reclamado, dobrar atencao em alertas
-   que favorecem o reclamante (omissao de INSS, IRPF mes a mes)
-5. ⚠️ Se polo cliente = reclamante, dobrar atencao em alertas
-   que favorecem o reclamado (verbas faltantes, indice errado)
+3. ⚠️ Prazo CLT 879 § 2º — 8 dias uteis (CLT 775)
+4. ⚠️ Dobrar atencao nos alertas que favorecem a parte contraria
+   (reclamado: INSS omitido, IRPF mes a mes; reclamante: verbas
+   faltantes, indice ou juros errados)
 
 ## 7. INTEGRACAO
 
