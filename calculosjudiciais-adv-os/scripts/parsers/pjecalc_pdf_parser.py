@@ -248,8 +248,13 @@ RE_SELIC_APOS = re.compile(
 RE_IPCA_E = re.compile(r"\bIPCA\s*-?\s*E\b", re.IGNORECASE)
 RE_SELIC = re.compile(r"\bSELIC\b", re.IGNORECASE)
 RE_ADC = re.compile(r"\bADCs?\b\W{0,6}" + _NUM + r"5[89]\b", re.IGNORECASE)
-# Negacao na linha do indice datado ("Nao foi aplicado IPCA-E ate ...").
-RE_NEGACAO = re.compile(r"\b(?:n[a?]o|nem|sem|deixou\s+de)\b|\bafastad", re.IGNORECASE)
+# Negacao na frase da ocorrencia ("Nao foi aplicado IPCA-E ate ...", "Sumula 368 nao aplicada",
+# "inaplicavel", "incabivel", "descabido").
+RE_NEGACAO = re.compile(
+    r"\b(?:n[a?]o|nem|sem|deixou\s+de)\b|\b(?:afastad|inaplic|incab|descab)", re.IGNORECASE
+)
+# Item numerado ("2. ...", "3) ...") abre frase nova.
+RE_ITEM_NUMERADO = re.compile(r"^\s*\d{1,3}[.)]\s")
 # "Sumula 368", "Sumulas 368", "Sumula n? 368", "Sum. 368", "SUM-368"; o tribunal vem logo depois, se vier.
 RE_SUMULA = re.compile(
     r"\bS[u?]m(?:ulas?)?\.?[\s-]*" + _NUM + r"(\d{1,3})\b(?=([^\n]{0,40}))", re.IGNORECASE
@@ -269,6 +274,50 @@ RE_IRPF = (
     re.compile(r"\bLei\W{0,3}" + _NUM + r"7\.?713\b", re.IGNORECASE),
     re.compile(r"\bart(?:igo|\.)?\W{0,3}12\s*-?\s*A\b", re.IGNORECASE),
 )
+
+
+# ---------------------------------------------------------------------------
+# FRASE DA OCORRENCIA — para conferir negacao
+# ---------------------------------------------------------------------------
+
+
+def _frase(norm: str, inicio: int, fim: int) -> str:
+    """
+    Frase da ocorrencia norm[inicio:fim]: as linhas onde ela comeca e
+    termina, estendidas para tras e para a frente (no maximo 2 linhas de
+    cada lado) enquanto a vizinha continua a mesma frase: a linha anterior
+    nao termina em ".", ";" ou ":", a propria linha nao termina nesses
+    sinais. Linha em branco e item numerado ("2. ...") abrem frase nova.
+    """
+    linhas = norm.split("\n")
+    i = norm.count("\n", 0, inicio)
+    j = norm.count("\n", 0, max(fim - 1, inicio))
+
+    def _fecha(linha: str) -> bool:
+        linha = linha.rstrip()
+        return not linha or linha[-1] in ".;:"
+
+    def _abre(linha: str) -> bool:
+        return not linha.strip() or bool(RE_ITEM_NUMERADO.match(linha))
+
+    for _ in range(2):
+        if i == 0 or _abre(linhas[i]) or _fecha(linhas[i - 1]):
+            break
+        i -= 1
+    for _ in range(2):
+        if j + 1 >= len(linhas) or _fecha(linhas[j]) or _abre(linhas[j + 1]):
+            break
+        j += 1
+    return "\n".join(linhas[i : j + 1])
+
+
+def _alguma_negada(norm: str, ocorrencias: list[re.Match[str]]) -> bool:
+    """Alguma ocorrencia tem negacao na sua frase."""
+    return any(RE_NEGACAO.search(_frase(norm, m.start(), m.end())) for m in ocorrencias)
+
+
+def _ocorrencias(norm: str, *regexes: re.Pattern[str]) -> list[re.Match[str]]:
+    return [m for regex in regexes for m in regex.finditer(norm)]
 
 
 # ---------------------------------------------------------------------------
@@ -398,7 +447,12 @@ def parse_criterios(texto: str) -> dict[str, Any]:
     if m_aliq:
         criterios["aliquota_inss_empresa"] = _br_to_float(m_aliq.group(1)) / 100
 
-    if RE_LEI_14905.search(norm) and RE_CC_406.search(norm):
+    # Fundamento negado ("... nao aplicados") nao entra como aplicado.
+    if (
+        RE_LEI_14905.search(norm)
+        and RE_CC_406.search(norm)
+        and not _alguma_negada(norm, _ocorrencias(norm, RE_LEI_14905, RE_CC_406))
+    ):
         criterios["fundamento_juros_pos_2024"] = (
             "CC 406 paragrafo unico (Lei 14.905/2024)"
         )
@@ -439,21 +493,27 @@ def auditar(
         else:
             alertas.append({"item": item_alerta, "status": "ALERTA", "recomendacao": recomendacao})
 
+    def _mencao_negada(item: str, oque: str) -> None:
+        alertas.append(
+            {
+                "item": f"{item} — menção negada; conferir no PDF",
+                "status": "VERIFICAR",
+                "recomendacao": (
+                    f"O texto cita {oque}, mas com negação na mesma frase ('não', 'nem', 'sem', "
+                    "'afastado', 'deixou de'). Conferir no bloco 'Critério de Cálculo e "
+                    "Fundamentação Legal' do PDF se foi de fato aplicado."
+                ),
+            }
+        )
+
+    # Regra dos checks 1 a 4: se qualquer ocorrencia tiver negacao na sua
+    # frase (ver _frase), VERIFICAR, nunca OK.
+
     # Check 1 — ADC 58/59 STF aplicada: OK so com "IPCA-E ate <data>" e
-    # "Selic a partir de <data>", sem negacao nas linhas de nenhum dos dois.
+    # "Selic a partir de <data>", sem negacao na frase deles nem da ADC.
     # Mencao solta ou negada ("ADC 58/59 nao aplicada", "IPCA-E em todo o
     # periodo", "nao foi aplicado IPCA-E ate ..."): VERIFICAR, nunca OK.
-    def _linhas_da_ocorrencia(m: re.Match[str]) -> str:
-        # Do inicio da linha onde a ocorrencia comeca ao fim da linha onde
-        # termina: a data pode vir na linha de baixo ("IPCA-E ate\n10/01/2024").
-        fim = norm.find("\n", m.end())
-        return norm[norm.rfind("\n", 0, m.start()) + 1 : fim if fim != -1 else len(norm)]
-
-    datada_negada = any(
-        RE_NEGACAO.search(_linhas_da_ocorrencia(m))
-        for regex in (RE_IPCA_E_ATE, RE_SELIC_APOS)
-        for m in regex.finditer(norm)
-    )
+    datada_negada = _alguma_negada(norm, _ocorrencias(norm, RE_IPCA_E_ATE, RE_SELIC_APOS, RE_ADC))
     if (
         criterios.get("indice_correcao_pre")
         and criterios.get("indice_correcao_pos")
@@ -472,7 +532,7 @@ def auditar(
                 "status": "VERIFICAR",
                 "recomendacao": (
                     "O texto cita a ADC 58/59, o IPCA-E ou a SELIC, mas sem 'IPCA-E até <data>' e "
-                    "'Selic a partir de <data>', ou com negação na mesma linha ('não', 'nem', "
+                    "'Selic a partir de <data>', ou com negação na mesma frase ('não', 'nem', "
                     "'sem', 'afastado', 'deixou de'). Conferir no bloco 'Critério de Cálculo e "
                     "Fundamentação Legal': TR, IPCA-E em todo o período ou juros de 1% a.m. "
                     "após o ajuizamento são ALERTA."
@@ -487,7 +547,10 @@ def auditar(
         )
 
     # Check 2 — Sumula 368 TST
-    if any(m.group(1) == "368" for m in RE_SUMULA.finditer(norm)):
+    sumula_368 = [m for m in RE_SUMULA.finditer(norm) if m.group(1) == "368"]
+    if _alguma_negada(norm, sumula_368):
+        _mencao_negada("Súmula 368 TST itens IV/V", "a Súmula 368 do TST")
+    elif sumula_368:
         checks.append(
             {
                 "item": "Sumula 368 TST itens IV/V (contribuicao social)",
@@ -502,7 +565,13 @@ def auditar(
         )
 
     # Check 3 — IRPF tabela progressiva acumulada
-    if any(p.search(norm) for p in RE_IRPF):
+    irpf = _ocorrencias(norm, *RE_IRPF)
+    if _alguma_negada(norm, irpf):
+        _mencao_negada(
+            "IRPF tabela progressiva acumulada (Lei 7.713/88 art. 12-A)",
+            "a tabela progressiva acumulada, a Lei 7.713/88 ou o art. 12-A",
+        )
+    elif irpf:
         checks.append(
             {
                 "item": "IRPF tabela progressiva acumulada (Lei 7.713/88 art. 12-A)",
@@ -516,8 +585,14 @@ def auditar(
             "Confirmar se IRPF aplicado pela tabela acumulada e nao mes a mes",
         )
 
-    # Check 4 — Juros apos deducao INSS
-    if criterios.get("fundamento_juros_pos_2024"):
+    # Check 4 — Fundamento dos juros pos 2024 (Lei 14.905 + CC 406); ausente
+    # nao gera alerta.
+    if _alguma_negada(norm, _ocorrencias(norm, RE_LEI_14905, RE_CC_406)):
+        _mencao_negada(
+            "Fundamento dos juros pós 2024-08-30 (Lei 14.905/CC 406 par. único)",
+            "a Lei 14.905/2024 ou o art. 406 do CC",
+        )
+    elif criterios.get("fundamento_juros_pos_2024"):
         checks.append(
             {
                 "item": "Fundamento dos juros pos 2024-08-30 (Lei 14.905/CC 406 par. unico)",

@@ -57,7 +57,8 @@ extrator → `pip install pdfplumber` (README, secao Windows).
 - `metadata.processo` ausente → layout nao reconhecido: texto bruto + aviso
 - `resumo.verbas` vazia → "Resumo do Calculo" nao achado: conferir pag. 3-5
 - `criterios` vazio → versao antiga do PJE-Calc? auditoria parcial
-- **VERIFICAR** (criterios ilegiveis; ADC/IPCA-E/SELIC sem datas ou negada)
+- **VERIFICAR** (criterios ilegiveis; ADC/IPCA-E/SELIC sem datas; ADC,
+  Sum. 368, IRPF ou Lei 14.905 negada na frase)
   → "conferir no bloco Criterio de Calculo", **nunca** ausente nem OK
 - `resumo.total_geral` null → linha Total nao localizada; nao usar a soma
 

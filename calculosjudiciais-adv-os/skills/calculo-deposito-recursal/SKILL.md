@@ -4,7 +4,7 @@ description: >
   CALCULO-DEPOSITO-RECURSAL — Calcula o valor do deposito recursal
   trabalhista (RO + RR + ED + AIRR + recursos extraordinarios)
   consultando a tabela TST anual (Ato SEGJUD.GP do TST), publicada
-  em scripts/data/indices/deposito-recursal-tst.json. NUNCA "lembra"
+  em scripts/data/deposito-recursal-tst.json. NUNCA "lembra"
   o valor — sempre consulta a tabela. Aplica regras da Sumula 245
   TST + IN 03 TST sobre o limite ate a condenacao (valor menor) e
   sobre dispensa para entidades isentas (sindicato, MEI no JEC
@@ -58,7 +58,7 @@ Sumula 245 TST, IN 03 TST.
 consultar:
 
 ```
-scripts/data/indices/deposito-recursal-tst.json
+scripts/data/deposito-recursal-tst.json
 ```
 
 Schema esperado:
@@ -145,7 +145,7 @@ placeholder + aviso: *"valor nao cacheado neste release; consultar
 1. **Identificar o recurso** -> mapear na tabela do item 5
 2. **Identificar a data da interposicao** -> definir vigencia
    aplicavel
-3. **Consultar `scripts/data/indices/deposito-recursal-tst.json`**
+3. **Consultar `scripts/data/deposito-recursal-tst.json`**
    -> extrair valor exato do recurso
 4. **Confrontar com o valor da condenacao** -> aplicar Sum. 128 I
    (limite menor prevalece)
@@ -170,7 +170,7 @@ placeholder + aviso: *"valor nao cacheado neste release; consultar
 - Tabela vigente: **Ato SEGJUD.GP n. [...]/[AAAA]** (data inicial
   [DD/MM/AAAA])
 - Fonte cacheada:
-  `scripts/data/indices/deposito-recursal-tst.json` (data_extracao
+  `scripts/data/deposito-recursal-tst.json` (data_extracao
   [AAAA-MM-DD])
 - Valor tabelar do recurso: **R$ [valor]**
 
@@ -225,7 +225,7 @@ placeholder + aviso: *"valor nao cacheado neste release; consultar
 ## 10. PROIBICOES
 
 1. **NUNCA** "lembrar" valor do deposito recursal — SEMPRE
-   consultar `scripts/data/indices/deposito-recursal-tst.json`
+   consultar `scripts/data/deposito-recursal-tst.json`
 2. **NUNCA** gerar valor final fora do `range_final` da tabela —
    apresentar formula + URL oficial + placeholder
 3. **NUNCA** confundir deposito recursal com custas processuais
