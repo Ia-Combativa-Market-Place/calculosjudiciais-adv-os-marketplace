@@ -24,7 +24,7 @@ Use `Skill(skill="parser-auditor-pjecalc")` passando o caminho do PDF.
 
 A skill ira:
 
-1. Acionar `scripts/parsers/pjecalc_pdf_parser.py` (Python — `pdfplumber` primario, `PyPDF2`/`pdftotext` fallback)
+1. Acionar `scripts/parsers/pjecalc_pdf_parser.py` (Python — `pdfplumber` primario, `PyPDF2`/`pdftotext` fallback). Interpretador: `python3` no macOS/Linux; no Windows `py -3` (ou `python`), **nunca** `python3` (abre o atalho da Microsoft Store). Dependencia: `py -3 -m pip install pdfplumber` no Windows, `python3 -m pip install pdfplumber` no macOS/Linux
 2. Extrair metadata (processo, calculo nº, reclamante, reclamado, periodo, data ajuizamento, versao PJE-Calc)
 3. Extrair resumo (verbas, valores corrigidos, juros, total)
 4. Extrair criterios (indice de correcao pre/pos ajuizamento, sumula aplicada, aliquota INSS)

@@ -19,16 +19,11 @@ description: >
 ## 1. ESCOPO
 
 PJE-Calc Cidadao e o gerador oficial CSJT/CNJ da liquidacao
-trabalhista. Esta skill:
+trabalhista. Esta skill le o PDF local, estrutura metadata, verbas e
+criterios, audita matematica e fundamentacao, quantifica divergencias
+(R$) e entrega memoria pronta pra impugnacao (CLT 879 § 2º — 8 dias).
 
-1. **Le** o PDF (caminho local) via parser Python local
-2. **Estrutura** metadata + resumo de verbas + criterios aplicados
-3. **Audita** matematica e fundamentacao contra checklist canonico
-4. **Quantifica** divergencias (R$ a mais / a menos)
-5. **Entrega** memoria pronta pra impugnacao (CLT 879 § 2º — 8 dias)
-
-NAO substitui contadoria — substitui o tempo do advogado conferindo
-planilha pagina por pagina.
+NAO substitui contadoria — poupa o advogado de conferir pagina por pagina.
 
 ## 2. INPUT NECESSARIO
 
@@ -48,24 +43,23 @@ INSS) — sao independentes da sentenca.
 ### Passo 1 — Execucao do parser Python
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/parsers/pjecalc_pdf_parser.py <pdf_path>
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/parsers/pjecalc_pdf_parser.py" "<pdf_path>"
 ```
 
-O parser:
-- Tenta `pdfplumber` (mais robusto pra tabelas)
-- Fallback `PyPDF2`
-- Fallback final `pdftotext` (poppler CLI)
-- Se nenhuma das tres disponivel → instrui usuario a `pip install pdfplumber`
-- Retorna dict Python (a skill consome via stdout/print do JSON dumpado)
+Windows: `py -3`, **nunca** `python3` (README, secao Windows).
+
+O parser tenta `pdfplumber`, `PyPDF2` e `pdftotext`, fica com o texto
+de menos U+FFFD (`qualidade_extracao`) e devolve JSON no stdout. Sem
+extrator → `pip install pdfplumber` (README, secao Windows).
 
 ### Passo 2 — Validacao do parse
 
-- Se `metadata.processo` ausente → layout nao reconhecido,
-  exibe texto bruto + aviso
-- Se `resumo.verbas` vazia → tabela "Resumo do Calculo" nao
-  encontrada, exibe pagina 3-5 pra checagem manual
-- Se `criterios` vazio → suspeita versao antiga do PJE-Calc;
-  prossegue com auditoria parcial
+- `metadata.processo` ausente → layout nao reconhecido: texto bruto + aviso
+- `resumo.verbas` vazia → "Resumo do Calculo" nao achado: conferir pag. 3-5
+- `criterios` vazio → versao antiga do PJE-Calc? auditoria parcial
+- **VERIFICAR** (criterios ilegiveis; ADC/IPCA-E/SELIC sem datas ou negada)
+  → "conferir no bloco Criterio de Calculo", **nunca** ausente nem OK
+- `resumo.total_geral` null → linha Total nao localizada; nao usar a soma
 
 ### Passo 3 — Auditoria automatica (checklist canonico)
 
@@ -96,17 +90,13 @@ O parser:
   REsp 1118429 [VERIFICAR] rito repetitivo)
 
 #### Check 4 — Juros pos-deducao de contribuicao social
-- Base de juros calculada APOS deducao da contribuicao
-  previdenciaria do empregado → OK
+- Juros sobre base APOS deducao da previdenciaria do empregado → OK
 - Juros sobre valor BRUTO antes da deducao → 🔴 ALERTA
 
 #### Check 5 — Indices conferem com cache local
-- Pegar todos os indices de correcao mencionados no calculo
-- Cruzar com `scripts/data/indices/<indice>-mensal.json`
-- Se valor utilizado fora do range_final da tabela → 🟡 AVISO
-  (precisa validar via url_oficial)
-- Se valor utilizado divergir em mais de 0.05 percentual do
-  cache → 🔴 ALERTA (provavel digitacao errada)
+- Cruzar cada indice do calculo com `scripts/data/indices/<indice>-mensal.json`
+- Fora do range_final da tabela → 🟡 AVISO (validar via url_oficial)
+- Divergencia > 0.05 p.p. do cache → 🔴 ALERTA (provavel digitacao errada)
 
 #### Check 6 — Marcos intertemporais (ajuizamento e 30/08/2024)
 - Mesmas fatias do Check 1 para toda verba, pre ou pos-Reforma
@@ -120,9 +110,8 @@ O parser:
   fundamentacao
 
 #### Check 8 — Total bruto vs Total geral
-- Conferencia aritmetica: `sum(verbas.valor_corrigido) +
-  sum(verbas.juros)` == `resumo.total_geral` (tolerancia
-  R$ 1,00 por arredondamento)
+- `soma_verbas` == `total_geral` e `sum(valor_corrigido) + sum(juros)`
+  == `total_geral` (tolerancia R$ 1,00 cada)
 
 ### Passo 4 — Quantificar divergencias
 
@@ -131,11 +120,9 @@ correto (ex.: juros sobre bruto, nao pos-INSS → R$ 1.247,33 a maior).
 
 ### Passo 5 — Sugestao de proximos passos
 
-- Se 0 alertas → 🟢 calculo aceitavel, prazo de impugnacao
-  apenas formal
-- Se 1-2 alertas pontuais → 🟡 impugnar topicos especificos
-- Se 3+ alertas estruturais → 🔴 impugnacao completa + pedido
-  de novos calculos
+- 0 alertas → 🟢 aceitavel, impugnacao apenas formal
+- 1-2 alertas pontuais → 🟡 impugnar topicos especificos
+- 3+ estruturais → 🔴 impugnacao completa + novos calculos
 
 ## 4. OUTPUT
 
@@ -163,7 +150,7 @@ correto (ex.: juros sobre bruto, nao pos-INSS → R$ 1.247,33 a maior).
 | Item | Valor |
 |---|---|
 | Ajuizamento | [10/10/2022] |
-| Pre-ajuizamento | IPCA-E + juros TRD (Lei 8.177/91 art. 39 caput) ate 09/10/2022 |
+| Pre-ajuizamento | IPCA-E + juros TRD ate 09/10/2022 |
 | Indice pos-ajuizamento | Selic simples de 10/10/2022 a 29/08/2024 |
 | Desde 30/08/2024 | IPCA + taxa legal BCB SGS 29543 (soma simples) |
 | Sumula aplicada | Sumula 381 TST |
@@ -175,14 +162,14 @@ correto (ex.: juros sobre bruto, nao pos-INSS → R$ 1.247,33 a maior).
 
 | # | Check | Status | Observacao |
 |---|---|---|---|
-| 1 | ADC 58/59 STF aplicada corretamente | 🟢 OK | IPCA-E + juros TRD pre-judiciais conferidos; Selic ate 29/08/2024; IPCA + taxa legal depois |
-| 2 | Sumula 368 TST itens IV/V (INSS) | 🟢 OK | Deducao antes dos juros |
-| 3 | IRPF tabela progressiva acumulada | 🟢 OK | Lei 7.713/88 art 12-A |
-| 4 | Juros sobre base pos-deducao INSS | 🟢 OK | |
-| 5 | Indices conferem com cache local | 🟢 OK | Cruzado com selic-mensal.json e taxa-legal-cc406.json |
-| 6 | Marcos ajuizamento e 30/08/2024 | 🟢 OK | Fatias conferidas |
-| 7 | Aliquota INSS empresarial | 🟢 OK | 20% padrao |
-| 8 | Aritmetica total bruto vs geral | 🟢 OK | Tolerancia respeitada |
+| 1 | ADC 58/59 STF | 🟢 OK | Fatias do Check 1 conferidas |
+| 2 | Sumula 368 TST IV/V (INSS) | 🟢 OK | Deducao antes dos juros |
+| 3 | IRPF tabela acumulada | 🟢 OK | Lei 7.713/88 art 12-A |
+| 4 | Juros pos-deducao INSS | 🟢 OK | |
+| 5 | Indices x cache local | 🟢 OK | selic-mensal.json, taxa-legal-cc406.json |
+| 6 | Marcos ajuizamento e 30/08/2024 | 🟢 OK | |
+| 7 | Aliquota INSS empresa | 🟢 OK | 20% |
+| 8 | Aritmetica | 🟢 OK | Tolerancia R$ 1,00 |
 
 ### 🔴 Alertas Detectados
 
@@ -230,10 +217,9 @@ da CLT (8 dias), MANIFESTAR-SE SOBRE OS CALCULOS DE LIQUIDACAO:
 
 ## 6. AVISOS OBRIGATORIOS NO OUTPUT
 
-1. ⚠️ Validar contra fonte oficial antes de protocolar
-2. ⚠️ Auditoria automatizada nao substitui contadoria
-3. ⚠️ Prazo CLT 879 § 2º — 8 dias uteis (CLT 775)
-4. ⚠️ Dobrar atencao nos alertas que favorecem a parte contraria
+1. ⚠️ Validar contra fonte oficial; nao substitui contadoria
+2. ⚠️ Prazo CLT 879 § 2º — 8 dias uteis (CLT 775)
+3. ⚠️ Dobrar atencao nos alertas que favorecem a parte contraria
    (reclamado: INSS omitido, IRPF mes a mes; reclamante: verbas
    faltantes, indice ou juros errados)
 
@@ -242,23 +228,18 @@ da CLT (8 dias), MANIFESTAR-SE SOBRE OS CALCULOS DE LIQUIDACAO:
 - **Upstream:** `calculos-master`, `calculos-onboarding`
 - **Downstream auto:** `comparador-calculos` (se ha 2º calculo),
   `gestao-prazo-impugnacao` (8 dias CLT), `protocolo-p4-calculos`
-- **Cross-link:** `trabalhista-adv-os` (peca), `execucao-adv-os`
-  (embargos), `ia-combativa-adv-os` (R1-R4), `juris-adv-os`
+- **Cross-link:** plugins da tabela abaixo
 
 ## 8. PROIBICOES
 
 1. **Nunca** chamar API externa do PJE-CALC oficial em runtime
 2. **Nunca** "lembrar" indice — sempre cruzar com cache local
 3. **Nunca** apresentar valor final sem aviso de validacao
-4. **Nunca** afirmar que calculo esta correto sem rodar TODOS
-   os 8 checks
-5. **Nunca** ignorar alerta porque parece pequeno — sempre
-   quantificar gap em R$
+4. **Nunca** afirmar calculo correto sem rodar os 8 checks
+5. **Nunca** ignorar alerta pequeno — quantificar gap em R$
 6. **Nunca** modificar o PDF original
-7. **Nunca** assumir versao do PJE-Calc sem confirmar
-   `metadata.versao_pjecalc`
-8. **Nunca** rodar parser sem `${CLAUDE_PLUGIN_ROOT}/scripts/
-   parsers/pjecalc_pdf_parser.py` existente — abortar se faltar
+7. **Nunca** assumir versao sem `metadata.versao_pjecalc`
+8. **Nunca** rodar sem o script do parser — abortar se faltar
 
 ## 💡 Proximos passos opcionais
 

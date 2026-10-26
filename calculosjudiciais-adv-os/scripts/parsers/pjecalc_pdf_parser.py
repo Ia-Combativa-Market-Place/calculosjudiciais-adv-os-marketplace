@@ -9,21 +9,25 @@ dict Python estruturado com:
 - resumo: lista de verbas + totais (bruto, juros, geral)
 - criterios: indices aplicados + sumulas + aliquotas + marco juros
 - auditoria: checks automaticos (ADC 58/59, Sum. 368 TST, IRPF, etc)
+- qualidade_extracao: extrator usado + caracteres ilegiveis (U+FFFD)
 
 USO MANUAL:
-    python3 pjecalc_pdf_parser.py <pdf_path>
+    macOS/Linux:  python3 pjecalc_pdf_parser.py <pdf_path>
+    Windows:      py -3 pjecalc_pdf_parser.py <pdf_path>   (ou: python ...)
+    No Windows, nunca `python3`: abre o atalho da Microsoft Store.
 
 INTEGRACAO:
     A skill `parser-auditor-pjecalc` aciona este script via subprocess
-    e consome o stdout (JSON dumpado).
+    e consome o stdout (JSON dumpado, sempre em UTF-8).
 
 DEPENDENCIAS (em ordem de preferencia):
     1. pdfplumber (pip install pdfplumber) — mais robusto pra tabelas
-    2. PyPDF2 (pip install PyPDF2) — fallback
+    2. PyPDF2 ou pypdf (pip install pypdf) — fallback
     3. pdftotext (poppler-utils — CLI) — fallback final
 
-Se nenhuma das tres estiver disponivel, instrui o usuario a instalar
-pdfplumber.
+Se o texto do primeiro extrator vier com caracteres ilegiveis (U+FFFD,
+fonte sem mapa de caracteres), os demais disponiveis tambem sao
+tentados e vale o que tiver menos; no empate, vale a ordem acima.
 
 PROIBICOES:
 - Nao chama API externa em runtime
@@ -37,8 +41,24 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+
+# Caractere que o extrator devolve quando a fonte do PDF nao traz o mapa
+# do glifo (acentos e "º" do PJE-Calc offline saem assim em alguns PDFs).
+ILEGIVEL = "�"
+
+AVISO_INSTALACAO = (
+    "Nenhuma estrategia de extracao funcionou. Instale uma das opcoes:\n"
+    "  - pdfplumber (RECOMENDADO):\n"
+    "      macOS/Linux: python3 -m pip install pdfplumber\n"
+    "      Windows:     py -3 -m pip install pdfplumber\n"
+    "  - pypdf (mesmo comando, trocando pdfplumber por pypdf)\n"
+    "  - poppler (pdftotext): brew install poppler  (ou apt install poppler-utils)"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -86,9 +106,11 @@ def _extract_text_pdftotext_cli(pdf_path: str) -> str | None:
     """Fallback final via CLI pdftotext (poppler-utils)."""
     try:
         result = subprocess.run(
-            ["pdftotext", "-layout", pdf_path, "-"],
+            ["pdftotext", "-layout", "-enc", "UTF-8", pdf_path, "-"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
             check=False,
         )
@@ -103,6 +125,11 @@ def extract_text(pdf_path: str) -> tuple[str, str]:
     """
     Tenta extrair texto do PDF usando 3 estrategias em ordem.
 
+    Fica com o primeiro texto sem caracteres ilegiveis (U+FFFD). Se todos
+    tiverem, fica com o de menor contagem; no empate, vale a ordem
+    (pdfplumber, PyPDF2/pypdf, pdftotext). O texto sai em NFC (acentos
+    compostos), para "a" + til solto nao quebrar as buscas.
+
     Retorna: (texto_extraido, metodo_utilizado).
     Levanta RuntimeError se nenhuma das 3 funcionar.
     """
@@ -110,36 +137,81 @@ def extract_text(pdf_path: str) -> tuple[str, str]:
     if not pdf.exists():
         raise FileNotFoundError(f"PDF nao encontrado: {pdf_path}")
 
+    melhor: tuple[str, str, int] | None = None
     for metodo, fn in (
         ("pdfplumber", _extract_text_pdfplumber),
         ("PyPDF2/pypdf", _extract_text_pypdf2),
         ("pdftotext-cli", _extract_text_pdftotext_cli),
     ):
         txt = fn(pdf_path)
-        if txt and len(txt.strip()) > 50:
-            return txt, metodo
+        if not txt or len(txt.strip()) <= 50:
+            continue
+        ilegiveis = txt.count(ILEGIVEL)
+        if melhor is None or ilegiveis < melhor[2]:
+            melhor = (txt, metodo, ilegiveis)
+        if ilegiveis == 0:
+            break
 
-    raise RuntimeError(
-        "Nenhuma estrategia de extracao funcionou. Instale uma das opcoes:\n"
-        "  - pip install pdfplumber (RECOMENDADO)\n"
-        "  - pip install pypdf\n"
-        "  - brew install poppler  (ou apt install poppler-utils)"
-    )
+    if melhor is None:
+        raise RuntimeError(AVISO_INSTALACAO)
+    return unicodedata.normalize("NFC", melhor[0]), melhor[1]
 
 
 # ---------------------------------------------------------------------------
-# REGEX — captura metadata + criterios
+# TEXTO NORMALIZADO — so para busca
+# ---------------------------------------------------------------------------
+#
+# As buscas rodam sobre uma copia do texto do MESMO tamanho, caractere a
+# caractere: sem acentos, "º"/"°" viram "o", "ª" vira "a", tracos viram
+# "-" e U+FFFD vira "?". Por isso as regex abaixo aceitam "?" no lugar de
+# letra acentuada (ex.: "vers[a?]o") e "nº" como "n[o?.]". Como as posicoes
+# batem, o que e exibido sai do texto original pelo mesmo intervalo.
+
+_TRACOS = "‐‑‒–—−"
+
+
+@lru_cache(maxsize=None)
+def _normalizar_char(c: str) -> str:
+    if c == ILEGIVEL:
+        return "?"
+    if c in "º°":
+        return "o"
+    if c == "ª":
+        return "a"
+    if c in _TRACOS:
+        return "-"
+    base = "".join(ch for ch in unicodedata.normalize("NFD", c) if not unicodedata.combining(ch))
+    return base if len(base) == 1 else c
+
+
+def normalizar(texto: str) -> str:
+    """Copia do texto, do mesmo tamanho, so para busca (ver acima)."""
+    return "".join(_normalizar_char(c) for c in texto)
+
+
+def _preparar(texto: str) -> tuple[str, str]:
+    """Texto em NFC e sua copia normalizada (acento decomposto viraria 2 caracteres)."""
+    texto = unicodedata.normalize("NFC", texto)
+    return texto, normalizar(texto)
+
+
+# ---------------------------------------------------------------------------
+# REGEX — rodam sobre o texto normalizado
 # ---------------------------------------------------------------------------
 
+# "nº", "n.º", "n°", "no", "n?" (º ilegivel) ou nada.
+_NUM = r"(?:n[o?.]{0,2}\W{0,3})?"
 
-RE_PROCESSO = re.compile(
-    r"Processo\s*[:n°ºNn]*\s*([\d.\-]+(?:[.\-]\d+){2,})", re.IGNORECASE
-)
-RE_CALCULO_NRO = re.compile(r"C[aá]lculo\s*[:nN°º]*\s*(\d+)", re.IGNORECASE)
+# Valor monetario BR estrito: 1.234,56 (nunca 1234,56 nem 1,0234).
+_MOEDA = r"(?<![\d.,])\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)"
+
+RE_CNJ = re.compile(r"\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}")
+RE_PROCESSO = re.compile(r"Processo[^\d]{0,40}?(" + RE_CNJ.pattern + ")", re.IGNORECASE)
+RE_CALCULO_NRO = re.compile(r"C[a?]lculo\W{0,5}" + _NUM + r"(\d+)(?![\d/])", re.IGNORECASE)
 RE_RECLAMANTE = re.compile(r"Reclamante[:\s]+(.+?)(?:\n|Reclamado)", re.IGNORECASE | re.DOTALL)
-RE_RECLAMADO = re.compile(r"Reclamado[:\s]+(.+?)(?:\n|Per[ií]odo|Data)", re.IGNORECASE | re.DOTALL)
+RE_RECLAMADO = re.compile(r"Reclamado[:\s]+(.+?)(?:\n|Per[i?]odo|Data)", re.IGNORECASE | re.DOTALL)
 RE_PERIODO = re.compile(
-    r"Per[ií]odo[^:]*:?\s*(\d{2}/\d{2}/\d{4})\s*(?:a|at[eé]|-)\s*(\d{2}/\d{2}/\d{4})",
+    r"Per[i?]odo[^:\n]*:?\s*(\d{2}/\d{2}/\d{4})\s*(?:a|at[e?]|-)\s*(\d{2}/\d{2}/\d{4})",
     re.IGNORECASE,
 )
 RE_DATA_AJUIZ = re.compile(
@@ -147,35 +219,56 @@ RE_DATA_AJUIZ = re.compile(
     re.IGNORECASE,
 )
 RE_DATA_LIQ = re.compile(
-    r"(?:Data\s+(?:da\s+)?liquida[cç][aã]o|Liquida[cç][aã]o)[:\s]+(\d{2}/\d{2}/\d{4})",
+    r"(?:Data\s+(?:da\s+)?liquida[c?][a?]o|Liquida[c?][a?]o)[:\s]+(\d{2}/\d{2}/\d{4})",
     re.IGNORECASE,
 )
-RE_VERSAO_PJE = re.compile(r"vers[aã]o\s*(?:do\s+)?PJE[\s-]?Calc[:\s]*(\d+\.\d+\.\d+)", re.IGNORECASE)
+# "versao do PJE-Calc: 2.11.0" e o rodape "Calculo liquidado por offline na versao 2.12.0".
+# Palavra inteira ("conversao" nao conta) e numero que nao e valor ("1.234.567,89").
+RE_VERSAO_PJE = re.compile(
+    r"\bvers[a?]o[^\d\n]{0,40}?(\d+\.\d+\.\d+)(?!\d|,\d)", re.IGNORECASE
+)
 
-# Verbas e valores — captura linha tipo "ADICIONAL DE INSALUBRIDADE 20%   6.757,70   279,37   7.037,07"
+# Bloco do resumo e suas linhas.
+RE_RESUMO = re.compile(r"Resumo\s+do\s+C[a?]lculo", re.IGNORECASE)
+# Linha de verba: nome + exatamente 3 valores (corrigido, juros, total) no fim.
 RE_VERBA_LINHA = re.compile(
-    r"^([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9 \-/%º°ª.]+?)\s+"
-    r"([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s*$",
-    re.MULTILINE,
+    r"^(?P<nome>.+?)\s+(?P<corrigido>" + _MOEDA + r")\s+(?P<juros>" + _MOEDA
+    + r")\s+(?P<total>" + _MOEDA + r")\s*$"
 )
+RE_MOEDA_NO_FIM = re.compile(r"\s" + _MOEDA + r"$")
+RE_LINHA_TOTAL = re.compile(r"^total\b.*?(" + _MOEDA + r")\s*$", re.IGNORECASE)
+RE_LETRA = re.compile(r"[^\W\d_]|" + ILEGIVEL)
 
-# Total geral
-RE_TOTAL = re.compile(
-    r"TOTAL\s*(?:GERAL|DA\s+LIQUIDA[CÇ][AÃ]O)?[:\s]+(?:R\$\s*)?([\d.,]+)",
-    re.IGNORECASE,
-)
-
-# Criterios — indices e marcos
-RE_IPCA_E = re.compile(r"IPCA[\s\-]?E\s+at[eé]\s+(\d{2}/\d{2}/\d{4})", re.IGNORECASE)
+# Criterios — titulo do bloco, indices e marcos
+RE_CRITERIOS_TITULO = re.compile(r"Crit[e?]rios?\s+de\s+C[a?]lculo", re.IGNORECASE)
+RE_IPCA_E_ATE = re.compile(r"IPCA\s*-?\s*E\s+at[e?]\s+(\d{2}/\d{2}/\d{4})", re.IGNORECASE)
 RE_SELIC_APOS = re.compile(
     r"Selic\s+a\s+partir\s+de\s+(\d{2}/\d{2}/\d{4})", re.IGNORECASE
 )
-RE_SUMULA = re.compile(r"S[uú]mula\s+(\d+)\s+(?:do\s+)?(TST|STJ|STF)", re.IGNORECASE)
-RE_ALIQ_INSS = re.compile(
-    r"al[ií]quota\s+INSS\s+(?:empresa)?[:\s]+(\d+(?:[,.]\d+)?)\s*%", re.IGNORECASE
+RE_IPCA_E = re.compile(r"\bIPCA\s*-?\s*E\b", re.IGNORECASE)
+RE_SELIC = re.compile(r"\bSELIC\b", re.IGNORECASE)
+RE_ADC = re.compile(r"\bADCs?\b\W{0,6}" + _NUM + r"5[89]\b", re.IGNORECASE)
+# Negacao na linha do indice datado ("Nao foi aplicado IPCA-E ate ...").
+RE_NEGACAO = re.compile(r"\b(?:n[a?]o|nem|sem|deixou\s+de)\b|\bafastad", re.IGNORECASE)
+# "Sumula 368", "Sumulas 368", "Sumula n? 368", "Sum. 368", "SUM-368"; o tribunal vem logo depois, se vier.
+RE_SUMULA = re.compile(
+    r"\bS[u?]m(?:ulas?)?\.?[\s-]*" + _NUM + r"(\d{1,3})\b(?=([^\n]{0,40}))", re.IGNORECASE
 )
-RE_LEI_14905 = re.compile(r"Lei\s+14\.905\s*/?\s*2024", re.IGNORECASE)
-RE_CC_406 = re.compile(r"(?:CC|C[oó]digo\s+Civil)\s+406", re.IGNORECASE)
+RE_TRIBUNAL = re.compile(r"\b(TST|STJ|STF)\b", re.IGNORECASE)
+RE_ALIQ_INSS = re.compile(
+    r"al[i?]quota\s+INSS\s+(?:empresa)?[:\s]+(\d+(?:[,.]\d+)?)\s*%", re.IGNORECASE
+)
+RE_LEI_14905 = re.compile(r"\bLei\W{0,3}" + _NUM + r"14\.?905\b", re.IGNORECASE)
+RE_CC_406 = re.compile(
+    r"(?:\bCC\b|C[o?]digo\s+Civil)\W{0,5}(?:art(?:igo|\.)?\W{0,3})?406\b"
+    r"|\bart(?:igo|\.)?\W{0,3}406\b[^\n]{0,15}?(?:\bCC\b|C[o?]digo\s+Civil)",
+    re.IGNORECASE,
+)
+RE_IRPF = (
+    re.compile(r"IRPF[^\n]*tabela\s+progressiva\s+acumulada", re.IGNORECASE),
+    re.compile(r"\bLei\W{0,3}" + _NUM + r"7\.?713\b", re.IGNORECASE),
+    re.compile(r"\bart(?:igo|\.)?\W{0,3}12\s*-?\s*A\b", re.IGNORECASE),
+)
 
 
 # ---------------------------------------------------------------------------
@@ -194,30 +287,30 @@ def _br_to_float(valor_str: str) -> float:
 
 def parse_metadata(texto: str) -> dict[str, Any]:
     """Extrai metadata do PDF."""
+    texto, norm = _preparar(texto)
 
     def _grupo_seguro(regex: re.Pattern[str], default: str = "") -> str:
-        m = regex.search(texto)
+        m = regex.search(norm)
         return m.group(1).strip() if m else default
 
-    processo = _grupo_seguro(RE_PROCESSO)
-    calculo_nro = _grupo_seguro(RE_CALCULO_NRO)
+    def _trecho_original(regex: re.Pattern[str]) -> str:
+        m = regex.search(norm)
+        return texto[m.start(1) : m.end(1)].strip()[:200] if m else ""
 
-    reclamante_match = RE_RECLAMANTE.search(texto)
-    reclamante = reclamante_match.group(1).strip()[:200] if reclamante_match else ""
+    # Processo: numero CNJ, de preferencia o que vem logo depois de "Processo".
+    m_proc = RE_PROCESSO.search(norm) or RE_CNJ.search(norm)
+    processo = m_proc.group(m_proc.lastindex or 0) if m_proc else ""
 
-    reclamado_match = RE_RECLAMADO.search(texto)
-    reclamado = reclamado_match.group(1).strip()[:200] if reclamado_match else ""
-
-    periodo_match = RE_PERIODO.search(texto)
+    periodo_match = RE_PERIODO.search(norm)
     periodo_calculo = (
         f"{periodo_match.group(1)} a {periodo_match.group(2)}" if periodo_match else ""
     )
 
     return {
         "processo": processo,
-        "calculo_nro": calculo_nro,
-        "reclamante": reclamante,
-        "reclamado": reclamado,
+        "calculo_nro": _grupo_seguro(RE_CALCULO_NRO),
+        "reclamante": _trecho_original(RE_RECLAMANTE),
+        "reclamado": _trecho_original(RE_RECLAMADO),
         "periodo_calculo": periodo_calculo,
         "data_ajuizamento": _grupo_seguro(RE_DATA_AJUIZ),
         "data_liquidacao": _grupo_seguro(RE_DATA_LIQ),
@@ -226,84 +319,86 @@ def parse_metadata(texto: str) -> dict[str, Any]:
 
 
 def parse_resumo(texto: str) -> dict[str, Any]:
-    """Extrai verbas e totais."""
+    """
+    Extrai as verbas do "Resumo do Calculo" e o total da linha "Total".
+
+    Verba = linha com nome + 3 valores (corrigido, juros, total) no fim.
+    O total geral sai da ultima coluna da linha "Total" que fecha a
+    tabela, na mesma linha, depois de ao menos uma verba; se nao houver,
+    fica None (nunca a soma).
+    """
+    texto, norm = _preparar(texto)
+    idx_resumo = RE_RESUMO.search(norm)
+    inicio = idx_resumo.end() if idx_resumo else 0
+
     verbas: list[dict[str, Any]] = []
-    seen_keys: set[str] = set()
+    total_geral: float | None = None
+    for linha_norm, linha in zip(norm[inicio:].splitlines(), texto[inicio:].splitlines()):
+        linha_norm, linha = linha_norm.strip(), linha.strip()
 
-    # Procurar bloco "Resumo do Calculo" para limitar contexto
-    bloco_resumo = texto
-    idx_resumo = re.search(r"Resumo\s+do\s+C[aá]lculo", texto, re.IGNORECASE)
-    if idx_resumo:
-        bloco_resumo = texto[idx_resumo.start() :]
-
-    for match in RE_VERBA_LINHA.finditer(bloco_resumo):
-        nome = match.group(1).strip()
-        valor_corr = _br_to_float(match.group(2))
-        juros = _br_to_float(match.group(3))
-        total = _br_to_float(match.group(4))
-
-        # Filtros para reduzir falso positivo
-        if len(nome) < 3 or "PAGINA" in nome:
+        m_total = RE_LINHA_TOTAL.match(linha_norm)
+        if m_total:
+            # So vale a linha Total que fecha a tabela de verbas; antes da
+            # primeira verba ("Total de horas extras 220,00") nao e o total.
+            if verbas:
+                total_geral = _br_to_float(m_total.group(1))
+                break
             continue
-        # Skip linha "TOTAL"
-        if re.match(r"^TOTAL\b", nome, re.IGNORECASE):
-            continue
-        # Dedupe por chave nome+valor
-        key = f"{nome}|{valor_corr}"
-        if key in seen_keys:
-            continue
-        seen_keys.add(key)
 
+        m = RE_VERBA_LINHA.match(linha)
+        if not m:
+            continue
+        nome = m.group("nome").strip()
+        # Exatamente 3 valores: nome que termina em valor = linha com 4+ colunas.
+        if len(nome) < 3 or not RE_LETRA.search(nome) or RE_MOEDA_NO_FIM.search(nome):
+            continue
         verbas.append(
             {
-                "nome": nome,
-                "valor_corrigido": valor_corr,
-                "juros": juros,
-                "total": total,
+                "nome": nome.replace(ILEGIVEL, "?"),
+                "nome_com_caracteres_ilegiveis": ILEGIVEL in nome,
+                "valor_corrigido": _br_to_float(m.group("corrigido")),
+                "juros": _br_to_float(m.group("juros")),
+                "total": _br_to_float(m.group("total")),
             }
         )
 
-    total_bruto = sum(v["valor_corrigido"] for v in verbas)
-    total_juros = sum(v["juros"] for v in verbas)
-
-    # Tentar pegar TOTAL GERAL do texto
-    total_geral_explicito = 0.0
-    m = RE_TOTAL.search(texto)
-    if m:
-        total_geral_explicito = _br_to_float(m.group(1))
-
     return {
         "verbas": verbas,
-        "total_bruto": round(total_bruto, 2),
-        "total_juros": round(total_juros, 2),
-        "total_geral": total_geral_explicito or round(total_bruto + total_juros, 2),
+        "total_bruto": round(sum(v["valor_corrigido"] for v in verbas), 2),
+        "total_juros": round(sum(v["juros"] for v in verbas), 2),
+        "soma_verbas": round(sum(v["total"] for v in verbas), 2),
+        "total_geral": total_geral,
     }
 
 
 def parse_criterios(texto: str) -> dict[str, Any]:
     """Extrai criterios do calculo."""
+    _, norm = _preparar(texto)
     criterios: dict[str, Any] = {}
 
-    m_ipca = RE_IPCA_E.search(texto)
+    m_ipca = RE_IPCA_E_ATE.search(norm)
     if m_ipca:
         criterios["indice_correcao_pre"] = f"IPCA-E ate {m_ipca.group(1)}"
 
-    m_selic = RE_SELIC_APOS.search(texto)
+    m_selic = RE_SELIC_APOS.search(norm)
     if m_selic:
         criterios["indice_correcao_pos"] = f"Selic a partir de {m_selic.group(1)}"
         criterios["juros_taxa_legal_inicio"] = m_selic.group(1)
 
-    sumulas_encontradas = RE_SUMULA.findall(texto)
-    if sumulas_encontradas:
-        criterios["sumula_aplicada"] = ", ".join(
-            f"Sumula {num} {trib.upper()}" for num, trib in sumulas_encontradas[:5]
-        )
+    sumulas: list[str] = []
+    for m in RE_SUMULA.finditer(norm):
+        trib = RE_TRIBUNAL.search(m.group(2))
+        rotulo = f"Sumula {m.group(1)}" + (f" {trib.group(1).upper()}" if trib else "")
+        if rotulo not in sumulas:
+            sumulas.append(rotulo)
+    if sumulas:
+        criterios["sumula_aplicada"] = ", ".join(sumulas[:5])
 
-    m_aliq = RE_ALIQ_INSS.search(texto)
+    m_aliq = RE_ALIQ_INSS.search(norm)
     if m_aliq:
         criterios["aliquota_inss_empresa"] = _br_to_float(m_aliq.group(1)) / 100
 
-    if RE_LEI_14905.search(texto) and RE_CC_406.search(texto):
+    if RE_LEI_14905.search(norm) and RE_CC_406.search(norm):
         criterios["fundamento_juros_pos_2024"] = (
             "CC 406 paragrafo unico (Lei 14.905/2024)"
         )
@@ -320,26 +415,79 @@ def auditar(
     """Aplica checks de auditoria automatica."""
     checks: list[dict[str, str]] = []
     alertas: list[dict[str, str]] = []
+    texto, norm = _preparar(texto)
+    # Conta so os ilegiveis do bloco de criterios em diante: um glifo de
+    # logotipo ou de nome de verba nao esconde mencao a criterio.
+    m_bloco = RE_CRITERIOS_TITULO.search(norm)
+    ilegiveis = texto[m_bloco.start() :].count(ILEGIVEL) if m_bloco else 0
 
-    # Check 1 — ADC 58/59 STF aplicada
-    if criterios.get("indice_correcao_pre") and criterios.get("indice_correcao_pos"):
+    def _nao_encontrado(item_alerta: str, item_verificar: str, recomendacao: str) -> None:
+        # Com caracteres ilegiveis nos criterios, a mencao pode estar entre
+        # eles: nunca afirmar ausencia, pedir conferencia. Sem eles, ALERTA.
+        if ilegiveis:
+            alertas.append(
+                {
+                    "item": item_verificar,
+                    "status": "VERIFICAR",
+                    "recomendacao": (
+                        f"O bloco de critérios tem {ilegiveis} caracteres ilegíveis na extração; a "
+                        "menção pode estar entre eles. Conferir no bloco 'Critério de Cálculo e "
+                        "Fundamentação Legal' do PDF."
+                    ),
+                }
+            )
+        else:
+            alertas.append({"item": item_alerta, "status": "ALERTA", "recomendacao": recomendacao})
+
+    # Check 1 — ADC 58/59 STF aplicada: OK so com "IPCA-E ate <data>" e
+    # "Selic a partir de <data>", sem negacao nas linhas de nenhum dos dois.
+    # Mencao solta ou negada ("ADC 58/59 nao aplicada", "IPCA-E em todo o
+    # periodo", "nao foi aplicado IPCA-E ate ..."): VERIFICAR, nunca OK.
+    def _linhas_da_ocorrencia(m: re.Match[str]) -> str:
+        # Do inicio da linha onde a ocorrencia comeca ao fim da linha onde
+        # termina: a data pode vir na linha de baixo ("IPCA-E ate\n10/01/2024").
+        fim = norm.find("\n", m.end())
+        return norm[norm.rfind("\n", 0, m.start()) + 1 : fim if fim != -1 else len(norm)]
+
+    datada_negada = any(
+        RE_NEGACAO.search(_linhas_da_ocorrencia(m))
+        for regex in (RE_IPCA_E_ATE, RE_SELIC_APOS)
+        for m in regex.finditer(norm)
+    )
+    if (
+        criterios.get("indice_correcao_pre")
+        and criterios.get("indice_correcao_pos")
+        and not datada_negada
+    ):
         checks.append(
             {
                 "item": "ADC 58/59 STF aplicada (IPCA-E ate ajuizamento + Selic apos)",
                 "status": "OK",
             }
         )
-    else:
+    elif RE_ADC.search(norm) or RE_IPCA_E.search(norm) or RE_SELIC.search(norm):
         alertas.append(
             {
-                "item": "ADC 58/59 STF — indices pre/pos NAO foram detectados explicitamente",
-                "status": "ALERTA",
-                "recomendacao": "Confirmar manualmente no laudo do calculo",
+                "item": "ADC 58/59 STF — menção sem as datas de corte ou negada; conferir no PDF (IPCA-E até o ajuizamento + Selic após)",
+                "status": "VERIFICAR",
+                "recomendacao": (
+                    "O texto cita a ADC 58/59, o IPCA-E ou a SELIC, mas sem 'IPCA-E até <data>' e "
+                    "'Selic a partir de <data>', ou com negação na mesma linha ('não', 'nem', "
+                    "'sem', 'afastado', 'deixou de'). Conferir no bloco 'Critério de Cálculo e "
+                    "Fundamentação Legal': TR, IPCA-E em todo o período ou juros de 1% a.m. "
+                    "após o ajuizamento são ALERTA."
+                ),
             }
+        )
+    else:
+        _nao_encontrado(
+            "ADC 58/59 STF — indices pre/pos NAO foram detectados explicitamente",
+            "ADC 58/59 STF — conferir no PDF (IPCA-E até o ajuizamento + Selic após)",
+            "Confirmar manualmente no laudo do calculo",
         )
 
     # Check 2 — Sumula 368 TST
-    if "368" in (criterios.get("sumula_aplicada") or ""):
+    if any(m.group(1) == "368" for m in RE_SUMULA.finditer(norm)):
         checks.append(
             {
                 "item": "Sumula 368 TST itens IV/V (contribuicao social)",
@@ -347,21 +495,14 @@ def auditar(
             }
         )
     else:
-        alertas.append(
-            {
-                "item": "Sumula 368 TST itens IV/V NAO mencionada explicitamente",
-                "status": "ALERTA",
-                "recomendacao": "Confirmar se INSS empregado deduzido antes dos juros",
-            }
+        _nao_encontrado(
+            "Sumula 368 TST itens IV/V NAO mencionada explicitamente",
+            "Súmula 368 TST itens IV/V — conferir no PDF",
+            "Confirmar se INSS empregado deduzido antes dos juros",
         )
 
     # Check 3 — IRPF tabela progressiva acumulada
-    irpf_acum_padroes = [
-        r"IRPF.*tabela\s+progressiva\s+acumulada",
-        r"Lei\s+7\.?713",
-        r"art\.?\s*12-A",
-    ]
-    if any(re.search(p, texto, re.IGNORECASE) for p in irpf_acum_padroes):
+    if any(p.search(norm) for p in RE_IRPF):
         checks.append(
             {
                 "item": "IRPF tabela progressiva acumulada (Lei 7.713/88 art. 12-A)",
@@ -369,12 +510,10 @@ def auditar(
             }
         )
     else:
-        alertas.append(
-            {
-                "item": "IRPF — nao foi detectada aplicacao explicita do regime de competencia (Lei 7.713/88 art. 12-A)",
-                "status": "ALERTA",
-                "recomendacao": "Confirmar se IRPF aplicado pela tabela acumulada e nao mes a mes",
-            }
+        _nao_encontrado(
+            "IRPF — nao foi detectada aplicacao explicita do regime de competencia (Lei 7.713/88 art. 12-A)",
+            "IRPF tabela progressiva acumulada (Lei 7.713/88 art. 12-A) — conferir no PDF",
+            "Confirmar se IRPF aplicado pela tabela acumulada e nao mes a mes",
         )
 
     # Check 4 — Juros apos deducao INSS
@@ -405,25 +544,40 @@ def auditar(
                 }
             )
 
-    # Check 6 — Aritmetica
-    if resumo["verbas"]:
-        soma_calc = round(resumo["total_bruto"] + resumo["total_juros"], 2)
-        diff = abs(soma_calc - resumo["total_geral"])
-        if diff < 1.0:
-            checks.append(
-                {
-                    "item": "Aritmetica total bruto+juros == total geral (tolerancia R$ 1,00)",
-                    "status": "OK",
-                }
-            )
-        else:
-            alertas.append(
-                {
-                    "item": f"Aritmetica divergente: soma das verbas R$ {soma_calc:.2f} vs total geral lido R$ {resumo['total_geral']:.2f} (diff R$ {diff:.2f})",
-                    "status": "ALERTA",
-                    "recomendacao": "Conferir manualmente — possivel verba nao parseada ou linha de total mal lida",
-                }
-            )
+    # Check 6 — Total do resumo e aritmetica: a coluna Total das verbas e
+    # corrigido + juros, cada uma contra a linha Total.
+    total_geral = resumo.get("total_geral")
+    soma = resumo.get("soma_verbas", 0.0)
+    corrigido_juros = round(resumo.get("total_bruto", 0.0) + resumo.get("total_juros", 0.0), 2)
+    if total_geral is None:
+        alertas.append(
+            {
+                "item": "Total do resumo não localizado",
+                "status": "ALERTA",
+                "recomendacao": (
+                    f"Conferir a linha 'Total' do Resumo do Cálculo no PDF. Soma das "
+                    f"verbas lidas: R$ {soma:.2f} (não usada como total)."
+                ),
+            }
+        )
+    elif resumo["verbas"]:
+        for rotulo, valor in (("soma das verbas", soma), ("corrigido + juros", corrigido_juros)):
+            diff = abs(valor - total_geral)
+            if diff < 1.0:
+                checks.append(
+                    {
+                        "item": f"Aritmética: {rotulo} == linha Total do resumo (tolerância R$ 1,00)",
+                        "status": "OK",
+                    }
+                )
+            else:
+                alertas.append(
+                    {
+                        "item": f"Aritmética divergente: {rotulo} R$ {valor:.2f} vs Total do resumo R$ {total_geral:.2f} (diff R$ {diff:.2f})",
+                        "status": "ALERTA",
+                        "recomendacao": "Conferir manualmente — possível verba não lida, linha Total mal lida ou verba com corrigido + juros diferente do total",
+                    }
+                )
 
     return {
         "checks": checks,
@@ -437,9 +591,9 @@ def parse_pjecalc_pdf(pdf_path: str) -> dict[str, Any]:
     """
     Le PDF gerado pelo PJE-Calc Cidadao (versao 2.x.x).
 
-    Retorna dict estruturado com metadata, resumo, criterios e auditoria.
-    Em caso de layout nao reconhecido, devolve dump de texto bruto +
-    aviso para validacao manual.
+    Retorna dict estruturado com metadata, resumo, criterios, auditoria
+    e qualidade_extracao. Em caso de layout nao reconhecido, devolve dump
+    de texto bruto + aviso para validacao manual.
     """
     try:
         texto, metodo = extract_text(pdf_path)
@@ -448,11 +602,12 @@ def parse_pjecalc_pdf(pdf_path: str) -> dict[str, Any]:
             "ok": False,
             "erro": str(exc),
             "metadata": {},
-            "resumo": {"verbas": [], "total_geral": 0},
+            "resumo": {"verbas": [], "total_geral": None},
             "criterios": {},
             "auditoria": {"checks": [], "alertas": [{"item": str(exc)}]},
         }
 
+    qualidade = {"metodo": metodo, "caracteres_ilegiveis": texto.count(ILEGIVEL)}
     metadata = parse_metadata(texto)
     resumo = parse_resumo(texto)
     criterios = parse_criterios(texto)
@@ -463,6 +618,7 @@ def parse_pjecalc_pdf(pdf_path: str) -> dict[str, Any]:
         return {
             "ok": False,
             "metodo_extracao": metodo,
+            "qualidade_extracao": qualidade,
             "aviso": (
                 "Layout do PDF nao reconhecido — pode ser versao do PJE-Calc "
                 "diferente da esperada (2.x.x), ou PDF escaneado sem OCR. "
@@ -480,6 +636,7 @@ def parse_pjecalc_pdf(pdf_path: str) -> dict[str, Any]:
     return {
         "ok": True,
         "metodo_extracao": metodo,
+        "qualidade_extracao": qualidade,
         "metadata": metadata,
         "resumo": resumo,
         "criterios": criterios,
@@ -493,10 +650,19 @@ def parse_pjecalc_pdf(pdf_path: str) -> dict[str, Any]:
 
 
 def _main() -> int:
+    # JSON sempre em UTF-8: no Windows o stdout em pipe usa a pagina de
+    # codigo local (cp1252), que nao tem U+FFFD e derrubaria o print.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) < 2:
         print(
-            "USO: python3 pjecalc_pdf_parser.py <pdf_path>\n\n"
-            "Exemplo: python3 pjecalc_pdf_parser.py ~/Desktop/calculo-pjecalc.pdf",
+            "USO:\n"
+            "  macOS/Linux: python3 pjecalc_pdf_parser.py <pdf_path>\n"
+            "  Windows:     py -3 pjecalc_pdf_parser.py <pdf_path>   (ou: python pjecalc_pdf_parser.py <pdf_path>)\n"
+            "  No Windows, nunca python3: abre o atalho da Microsoft Store.\n\n"
+            "Dependencia (pdfplumber):\n"
+            "  macOS/Linux: python3 -m pip install pdfplumber\n"
+            "  Windows:     py -3 -m pip install pdfplumber",
             file=sys.stderr,
         )
         return 2

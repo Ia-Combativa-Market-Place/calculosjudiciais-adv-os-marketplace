@@ -97,6 +97,8 @@ Heuristicas:
 - `gap_absoluto = |total_a - total_b|`
 - `gap_percentual = gap_absoluto / max(total_a, total_b)`
 - `verbas_divergentes_significativas = count(gap_percentual > 5%)`
+- `total_geral` null (sem linha Total no PDF): nao comparar o total;
+  gap so pelas verbas, sinalizado
 
 ### Passo 5 — Indicar qual calculo segue a sentenca
 
@@ -210,8 +212,7 @@ oficial.
 ## 5. FUNDAMENTACAO LEGAL
 
 - **CPC 525** — impugnacao do executado (15 dias uteis)
-- **CLT 879 § 2º** — prazo 8 dias para manifestacao sobre
-  calculos
+- **CLT 879 § 2º** — 8 dias para manifestacao sobre calculos
 - **CPC 1.022** — embargos de declaracao se divergencia for
   obscuridade/contradicao
 - **CPC 535-536** — embargos a execucao
@@ -227,8 +228,8 @@ oficial.
 ## 6. AVISOS OBRIGATORIOS NO OUTPUT
 
 1. ⚠️ Validar contra fonte oficial antes de protocolar
-2. ⚠️ Comparativo automatizado — confirmacao via memoria
-   detalhada de cada calculo e indispensavel
+2. ⚠️ Comparativo automatizado — confirmar pela memoria
+   detalhada de cada calculo
 3. ⚠️ Se ha 3 calculos (A, B, C), comparativo e par a par
    (A vs B, A vs C, B vs C) — atencao a redundancia
 4. ⚠️ Pareamento de verbas por sinonimo pode falhar em
@@ -255,18 +256,16 @@ oficial.
 
 ## 8. PROIBICOES
 
-1. **Nunca** comparar calculos de PROCESSOS DIFERENTES (sem
-   sentido juridico)
+1. **Nunca** comparar calculos de PROCESSOS DIFERENTES
 2. **Nunca** ocultar verba presente so em um dos calculos —
    marcar OMITIDA com destaque
 3. **Nunca** afirmar qual esta "correto" sem cruzar contra
    sentenca
 4. **Nunca** apresentar valor final sem aviso de validacao
-5. **Nunca** apagar a memoria original de cada calculo —
-   sempre preservar pra rastreabilidade
-6. **Nunca** comparar calculos com **datas-base** muito
-   diferentes sem atualizar para a mesma data primeiro
-   (auto-disparar `atualizador-indices-cache`)
+5. **Nunca** apagar a memoria original de cada calculo
+   (rastreabilidade)
+6. **Nunca** comparar **datas-base** muito diferentes sem
+   atualizar antes (auto-disparar `atualizador-indices-cache`)
 7. **Nunca** importar calculo de outro plugin — sempre via
    memoria interna ou input do advogado
 

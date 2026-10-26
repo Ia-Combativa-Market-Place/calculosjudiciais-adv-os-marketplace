@@ -68,6 +68,19 @@ O plugin e distribuido via marketplace GitHub publico. Para instalar no Cowork:
 3. Cole a URL do repositorio do marketplace (informada no checkout Kirvano).
 4. Rode `/start-calculos` para configurar o plugin ao perfil do seu escritorio.
 
+### Windows
+
+O auditor do PJE-Calc (`/auditar-pjecalc`) roda um script Python local.
+No Windows, use `py -3` (ou `python`), **nunca** `python3`: esse nome abre
+o atalho da Microsoft Store em vez do Python instalado. Para instalar a
+dependencia de leitura de PDF:
+
+```
+py -3 -m pip install pdfplumber
+```
+
+No macOS/Linux: `python3 -m pip install pdfplumber`.
+
 ---
 
 ## Como usar
