@@ -207,9 +207,17 @@ _MOEDA = r"(?<![\d.,])\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)"
 
 RE_CNJ = re.compile(r"\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}")
 RE_PROCESSO = re.compile(r"Processo[^\d]{0,40}?(" + RE_CNJ.pattern + ")", re.IGNORECASE)
-RE_CALCULO_NRO = re.compile(r"C[a?]lculo\W{0,5}" + _NUM + r"(\d+)(?![\d/])", re.IGNORECASE)
-RE_RECLAMANTE = re.compile(r"Reclamante[:\s]+(.+?)(?:\n|Reclamado)", re.IGNORECASE | re.DOTALL)
-RE_RECLAMADO = re.compile(r"Reclamado[:\s]+(.+?)(?:\n|Per[i?]odo|Data)", re.IGNORECASE | re.DOTALL)
+# Rotulo de identificacao: "Calculo:" ou "Calculo n(o|.o|?)" e o numero na MESMA
+# linha. "Resumo do Calculo" seguido de "13o SALARIO" (titulo de secao) nao vale.
+RE_CALCULO_NRO = re.compile(
+    r"C[a?]lculo[ \t]*(?::|n[o?.]{0,2})[ \t.:]*(\d+)(?![\d/])", re.IGNORECASE
+)
+# So com dois-pontos: "Reclamante"/"Reclamado" sem ":" e cabecalho de tabela
+# ("Descricao do Bruto Devido ao Reclamante ...").
+RE_RECLAMANTE = re.compile(r"Reclamante[ \t]*:[ \t]*(.+?)(?:\n|Reclamado)", re.IGNORECASE | re.DOTALL)
+RE_RECLAMADO = re.compile(
+    r"Reclamado[ \t]*:[ \t]*(.+?)(?:\n|Per[i?]odo|Data)", re.IGNORECASE | re.DOTALL
+)
 RE_PERIODO = re.compile(
     r"Per[i?]odo[^:\n]*:?\s*(\d{2}/\d{2}/\d{4})\s*(?:a|at[e?]|-)\s*(\d{2}/\d{2}/\d{4})",
     re.IGNORECASE,
@@ -281,13 +289,25 @@ RE_IRPF = (
 # ---------------------------------------------------------------------------
 
 
-def _frase(norm: str, inicio: int, fim: int) -> str:
+# Palavras que terminam em ponto sem fechar sentenca ("art. 5", "Dec. Federal").
+_ABREVIATURAS = frozenset(
+    "art arts n no nos inc incs sum fl fls dec res lei ex etc p pag cf al obs proc "
+    "dr dra sr sra par vol min rel des ed op cit "
+    "excmo excma exmo exma ilmo ilma prov ltda ac resp rr arr ag agr ml tp".split()
+)
+# Ponto + espaco/quebra + maiuscula (texto normalizado: acento ja saiu).
+RE_FIM_SENTENCA = re.compile(r"(\S*)\.(\s+)(?=[A-Z])")
+
+
+def _frase_com_pos(norm: str, inicio: int, fim: int) -> tuple[str, int]:
     """
-    Frase da ocorrencia norm[inicio:fim]: as linhas onde ela comeca e
-    termina, estendidas para tras e para a frente (no maximo 2 linhas de
-    cada lado) enquanto a vizinha continua a mesma frase: a linha anterior
-    nao termina em ".", ";" ou ":", a propria linha nao termina nesses
-    sinais. Linha em branco e item numerado ("2. ...") abrem frase nova.
+    Frase da ocorrencia norm[inicio:fim] e a posicao em norm onde ela comeca.
+
+    A frase e feita das linhas onde a ocorrencia comeca e termina,
+    estendidas para tras e para a frente (no maximo 2 linhas de cada lado)
+    enquanto a vizinha continua a mesma frase: a linha anterior nao termina
+    em ".", ";" ou ":", a propria linha nao termina nesses sinais. Linha em
+    branco e item numerado ("2. ...") abrem frase nova.
     """
     linhas = norm.split("\n")
     i = norm.count("\n", 0, inicio)
@@ -308,12 +328,65 @@ def _frase(norm: str, inicio: int, fim: int) -> str:
         if j + 1 >= len(linhas) or _fecha(linhas[j]) or _abre(linhas[j + 1]):
             break
         j += 1
-    return "\n".join(linhas[i : j + 1])
+    pos = sum(len(linha) + 1 for linha in linhas[:i])
+    return "\n".join(linhas[i : j + 1]), pos
+
+
+# Sentenca que ABRE negando ("Nao aplicada.", "6. Sem incidencia ...") e fala da menção anterior.
+# Negacao FORTE em qualquer posicao da sentenca seguinte. "sem" fica de fora: no meio da
+# frase e o do item 5 real do PJe-Calc ("... inclusive, sem juros e multa de mora").
+RE_NEGACAO_FORTE = re.compile(
+    r"\b(?:n[a?]o|nem|deixou\s+de)\b|(?:afastad|inaplic|incab|descab)", re.IGNORECASE
+)
+RE_ABRE_NEGANDO = re.compile(
+    r"\s*(?:\d{1,3}[.)]\s+)?\W*(?:\b(?:n[a?]o|nem|sem|nenhum[a]?|deixou\s+de)\b|(?:afastad|inaplic|incab|descab))",
+    re.IGNORECASE,
+)
+
+
+def _cortes(texto: str) -> list[int]:
+    """Posicoes (inicio de sentenca) em texto: 0, cada fronteira valida e o fim."""
+    cortes = [0]
+    for m in RE_FIM_SENTENCA.finditer(texto):
+        palavra = re.sub(r"^\W+", "", m.group(1)).lower()
+        if palavra not in _ABREVIATURAS:
+            cortes.append(m.end())
+    cortes.append(len(texto))
+    return cortes
+
+
+def _sentenca(norm: str, inicio: int, fim: int) -> str:
+    """
+    Sentenca(s) da ocorrencia dentro da frase. Fronteira = ponto + espaco/
+    quebra + maiuscula, exceto depois de abreviatura ("art.", "Dec.", "n.").
+    Ponto dentro de numero ("7.713/88") nao tem espaco depois, entao nunca
+    corta; ";" e "," nunca cortam. Ocorrencia que atravessa fronteira leva
+    todas as sentencas que toca. Em duvida, nao corta.
+
+    A sentenca SEGUINTE (mesmo em outra linha ou item numerado) entra junto
+    quando ABRE com negacao ("Nao aplicada.", "6. Sem incidencia") ou quando
+    CONTEM negacao forte em qualquer posicao ("Para salarios, nao aplicada.").
+    "sem" no meio dela nao conta (e o item 5 real do PJe-Calc). Falso positivo
+    e aceito, falso negativo nao.
+    """
+    frase, pos = _frase_com_pos(norm, inicio, fim)
+    cortes = _cortes(frase)
+    ini, fi = inicio - pos, max(fim - pos, inicio - pos + 1)
+    primeira = max(k for k in range(len(cortes) - 1) if cortes[k] <= max(ini, 0))
+    ultima = min(k for k in range(1, len(cortes)) if cortes[k] >= min(fi, len(frase))) - 1
+    trecho = frase[cortes[primeira] : cortes[ultima + 1]]
+    resto = norm[pos + cortes[ultima + 1] :]
+    # Sentenca seguinte sem o numero do item ("6. ") e sem espaco na frente.
+    seguinte = re.sub(r"^\s*(?:\d{1,3}[.)]\s+)?", "", resto)
+    seguinte = seguinte[: _cortes(seguinte)[1]]
+    if RE_ABRE_NEGANDO.match(resto) or RE_NEGACAO_FORTE.search(seguinte):
+        return trecho + " " + seguinte
+    return trecho
 
 
 def _alguma_negada(norm: str, ocorrencias: list[re.Match[str]]) -> bool:
-    """Alguma ocorrencia tem negacao na sua frase."""
-    return any(RE_NEGACAO.search(_frase(norm, m.start(), m.end())) for m in ocorrencias)
+    """Alguma ocorrencia tem negacao na sua sentenca."""
+    return any(RE_NEGACAO.search(_sentenca(norm, m.start(), m.end())) for m in ocorrencias)
 
 
 def _ocorrencias(norm: str, *regexes: re.Pattern[str]) -> list[re.Match[str]]:
@@ -499,7 +572,7 @@ def auditar(
                 "item": f"{item} — menção negada; conferir no PDF",
                 "status": "VERIFICAR",
                 "recomendacao": (
-                    f"O texto cita {oque}, mas com negação na mesma frase ('não', 'nem', 'sem', "
+                    f"O texto cita {oque}, mas com negação na mesma sentença ('não', 'nem', 'sem', "
                     "'afastado', 'deixou de'). Conferir no bloco 'Critério de Cálculo e "
                     "Fundamentação Legal' do PDF se foi de fato aplicado."
                 ),
@@ -507,7 +580,7 @@ def auditar(
         )
 
     # Regra dos checks 1 a 4: se qualquer ocorrencia tiver negacao na sua
-    # frase (ver _frase), VERIFICAR, nunca OK.
+    # sentenca (ver _sentenca), VERIFICAR, nunca OK.
 
     # Check 1 — ADC 58/59 STF aplicada: OK so com "IPCA-E ate <data>" e
     # "Selic a partir de <data>", sem negacao na frase deles nem da ADC.
@@ -532,7 +605,7 @@ def auditar(
                 "status": "VERIFICAR",
                 "recomendacao": (
                     "O texto cita a ADC 58/59, o IPCA-E ou a SELIC, mas sem 'IPCA-E até <data>' e "
-                    "'Selic a partir de <data>', ou com negação na mesma frase ('não', 'nem', "
+                    "'Selic a partir de <data>', ou com negação na mesma sentença ('não', 'nem', "
                     "'sem', 'afastado', 'deixou de'). Conferir no bloco 'Critério de Cálculo e "
                     "Fundamentação Legal': TR, IPCA-E em todo o período ou juros de 1% a.m. "
                     "após o ajuizamento são ALERTA."
