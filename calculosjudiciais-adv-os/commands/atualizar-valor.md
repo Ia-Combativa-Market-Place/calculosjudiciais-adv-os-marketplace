@@ -83,8 +83,9 @@ Se o operador nao especificou o indice, sugerir conforme natureza:
 | Atrasados INSS (pos 09/2009) | IPCA-E (Tema 810 STF) |
 | Tabela TJ civel | Indice da tabela TJ (varia por UF) |
 | RPV/Precatorio (Fazenda) | IPCA-E (Tema 810 STF) |
-| Liquidacao trabalhista pos 2024-08 | Selic (CC 406 §u, Lei 14.905/2024) |
-| Liquidacao trabalhista pre 2024-08 | IPCA-E (ADC 58 STF) |
+| Liquidacao trabalhista, fase pre-judicial | IPCA-E + juros do art. 39, caput, Lei 8.177/91 (ADC 58/59 STF) |
+| Liquidacao trabalhista, do ajuizamento a 29/08/2024 | Selic (ADC 58/59 STF) |
+| Liquidacao trabalhista, desde 30/08/2024 | IPCA + taxa legal (CC 389 §u e 406; Lei 14.905/2024) |
 | Reajuste contratual generico | IGP-M, IPCA ou INPC (conforme contrato) |
 
 **Skill a acionar:** `atualizador-indices-cache`.

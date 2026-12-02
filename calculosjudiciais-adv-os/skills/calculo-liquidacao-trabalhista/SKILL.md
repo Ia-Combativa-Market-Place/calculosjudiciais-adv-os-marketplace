@@ -20,20 +20,14 @@ de sentenca trabalhista** — fase posterior ao transito em julgado da
 sentenca de merito, em que se apura o **quantum debeatur** aplicando os
 parametros fixados no titulo executivo.
 
-**Acionada quando o operador menciona:** liquidacao de sentenca,
-liquidar trabalhista, art. 879 CLT, memoria de calculo da execucao,
-impugnacao a conta, conta de liquidacao, calcular verbas da sentenca.
-
 ## 2. SIDE-AWARENESS
 
 Pergunte **sempre** antes de iniciar: qual o polo do cliente?
 
 | Polo | Postura do calculo |
 |------|--------------------|
-| **Reclamante (exequente)** | Calcular **a maior** — incluir todas as verbas reconhecidas, com reflexos plenos, juros e correcao maximos legalmente admissiveis. Memoria detalhada para apresentar como conta inicial. |
+| **Reclamante (exequente)** | Calcular **a maior** — incluir todas as verbas reconhecidas, com reflexos plenos, juros e correcao maximos legalmente admissiveis. |
 | **Reclamada (executada)** | Calcular **a minima** — conferir cada verba da conta do exequente, identificar excessos (verbas nao deferidas na sentenca, reflexos vedados, indices incorretos, juros em duplicidade), produzir conta-contraposta para impugnacao em **8 dias** (art. 879 §2o CLT). |
-
-O calculo matematico e neutro; o **uso estrategico** segue o polo.
 
 ## 3. INPUT NECESSARIO
 
@@ -59,8 +53,6 @@ Pedir ao operador (e parar com Ponto de Omissao se faltar):
 | **Por calculos** (regra) | Sentenca fixou todos os parametros — basta aplicar a memoria de calculo. |
 | **Por arbitramento** | Depende de avaliacao tecnica (ex.: valor de bem, percentual de insalubridade pendente de pericia). |
 | **Por artigos** | Necessario provar **fato novo** indispensavel a apuracao do valor. |
-
-A esmagadora maioria das liquidacoes trabalhistas e **por calculos**.
 
 ## 5. PROCESSAMENTO — 7 PASSOS
 
@@ -88,8 +80,7 @@ volta a integrar 13o, ferias, etc.).
 **Periodo PRE-judicial (do vencimento ate o ajuizamento):**
 - **IPCA-E** (sumula 381 TST: correcao desde o **mes subsequente** ao
   vencimento da obrigacao trabalhista)
-- Consultar `scripts/data/indices/ipca-e-mensal.json` — **NUNCA**
-  inventar indice.
+- Consultar `scripts/data/indices/ipca-e-mensal.json`.
 - **Mais juros** do art. 39, caput, Lei 8.177/91 (TRD acumulada) —
   ver Passo 5.
 
@@ -100,24 +91,30 @@ volta a integrar 13o, ferias, etc.).
 - Consultar `scripts/data/indices/selic-mensal.json`.
 
 **Período a partir de 30/08/2024 (Lei 14.905/2024):**
-- **IPCA** (correção) + **taxa legal** (juros), somadas de forma
-  simples — CC 406 §§1º e 3º; Res. CMN 5.171/2024. Aplicação
-  subsidiária ao processo do trabalho: **`[VERIFICAR]`** orientação
-  do TRT/TST no momento do cálculo (não citar acórdão sem conferir).
+- **IPCA** (correção) + **taxa legal** (juros), simples — CC 406 §§1º
+  e 3º; Res. CMN 5.171/2024; vale no trabalho no periodo judicial das acoes ja ajuizadas (Passo 5). Marco da
+  Selic: **ajuizamento**, não citação.
+- **`[VERIFICAR]`** só: (a) ação ajuizada desde 30/08/2024 (acórdão
+  omisso sobre o pré-judicial dela; premissa: IPCA-E + art. 39 caput);
+  (b) método da Selic: a 3ª Turma do TST (AIRR
+  0100038-75.2024.5.01.0244, 01/09/2026) exige "Selic Receita Federal"
+  simples; outras Turmas só dizem "taxa Selic"; confirmar no tribunal.
 
 ### Passo 5 — Juros
 - **Pré-judicial (vencimento até o ajuizamento):** juros do art. 39,
   caput, Lei 8.177/91 = TRD acumulada no período
   (`scripts/data/indices/tr-mensal.json`), somados ao IPCA-E — ADC
-  58/59 STF; TST SDI-1 RR 713-03.2010.5.04.0029 (DEJT 25/10/2024).
+  58/59 STF; TST, SBDI-1, E-ED-RR-713-03.2010.5.04.0029 (j. 17/10/2024;
+  conferir no portal do TST antes de citar em peça).
   Salvo critério diverso no título.
 - **Ajuizamento até 29/08/2024** — ADC 58/59 STF: Selic absorve juros na fase
   pós-ajuizamento.
 - **A partir de 30/08/2024** — taxa legal do CC 406 §§1º e 3º: série
   oficial BCB SGS 29543 (Res. CMN 5.171/2024), mensal, 6 casas, zero
   se negativa; acumulação e fração pro rata por juros simples (art.
-  6º). Nunca subtração Selic menos IPCA. A taxa de ago/2024 vale para
-  30 e 31/08. Consultar `scripts/data/indices/taxa-legal-cc406.json`.
+  6º). A taxa legal é a Selic deduzida do IPCA (CC 406 §1º): use a série
+  oficial acima e não refaça a subtração à mão. A taxa de ago/2024 vale
+  para 30 e 31/08. Consultar `scripts/data/indices/taxa-legal-cc406.json`.
 
 ### Passo 6 — Contribuicao previdenciaria + IRRF
 - **Sumula 368 TST**:
@@ -132,8 +129,7 @@ volta a integrar 13o, ferias, etc.).
 ### Passo 7 — Memoria de calculo auditavel
 Output em markdown estruturado: cada verba com fundamento, base,
 periodo, indice aplicado, percentual, valor principal, atualizacao,
-juros, total. Subtotais por grupo + total geral. Qualquer terceiro
-deve conseguir refazer.
+juros, total. Subtotais por grupo + total geral.
 
 ## 6. OUTPUT — MODELO
 
@@ -184,25 +180,24 @@ deve conseguir refazer.
 > `range_final` da tabela: [AAAA-MM]. Para meses posteriores, conferir
 > [URL oficial].
 >
-> Lei 14.905/2024 — aplicacao subsidiaria ao processo do trabalho
-> permanece em discussao doutrinaria. Verificar entendimento do TRT/TST.
+> Lei 14.905/2024: aplicada ao trabalho a partir de 30/08/2024 no
+> periodo judicial das acoes ja ajuizadas, conforme o acordao do Passo 5;
+> acao ajuizada desde 30/08/2024 e metodo da Selic seguem `[VERIFICAR]`
+> (Passo 4).
 ```
 
 ## 7. FUNDAMENTACAO LEGAL
 
 - **CLT art. 879** — liquidacao de sentenca (por calculos/arbitramento/artigos)
 - **CLT art. 879 §2o** — prazo comum de **8 dias** para impugnacao
-- **Sumula 368 TST**:
-  - Item IV — INSS mes a mes
-  - Item V — IRPF tabela progressiva acumulada (Lei 7.713/88 art. 12-A)
+- **Sumula 368 TST** — item IV (INSS mes a mes); item V (IRPF tabela
+  progressiva acumulada, RRA — Lei 7.713/88 art. 12-A)
 - **Sumula 381 TST** — correcao desde o mes subsequente ao vencimento
 - **OJ 394 SDI-1 TST** — vedacao da dobra do DSR nos demais reflexos
 - **ADC 58/59 STF** — IPCA-E + juros do art. 39 caput Lei 8.177/91
-  (TRD) pre-ajuizamento; Selic pos-ajuizamento (TST SDI-1 RR
-  713-03.2010.5.04.0029)
+  (TRD) pre-ajuizamento; Selic pos-ajuizamento (TST, SBDI-1, E-ED-RR-713-03.2010.5.04.0029, j. 17/10/2024; ver Passo 5)
 - **Lei 14.905/2024** — CC art. 406 §§1º e 3º + Res. CMN 5.171/2024
-  (IPCA + taxa legal BCB) — `[VERIFICAR]` aplicação trabalhista
-- **Lei 7.713/88 art. 12-A** — IRPF tabela progressiva acumulada (RRA)
+  (IPCA + taxa legal BCB) — vale no trabalho no periodo judicial das acoes ja ajuizadas (Passo 5)
 
 ## 8. PROIBICOES
 
@@ -222,7 +217,6 @@ deve conseguir refazer.
   `/calculos liquidacao-trabalhista`
 - **Aciona em sequencia:** `calculo-verbas-rescisorias`,
   `calculo-horas-extras-reflexos`, `calculo-adicionais-trabalhistas`
-  (conforme as verbas da sentenca)
 - **Apoio:** `atualizador-indices-cache` (consulta tabelas JSON),
   `comparador-calculos` (se houver conta da parte contraria)
 - **Encadeia:** `protocolo-p4-calculos` (auditoria R1-R4 obrigatoria)

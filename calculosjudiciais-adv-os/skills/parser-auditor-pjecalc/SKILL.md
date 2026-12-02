@@ -206,7 +206,8 @@ da CLT (8 dias), MANIFESTAR-SE SOBRE OS CALCULOS DE LIQUIDACAO:
 
 - **CLT 879 e § 2º** — liquidacao + prazo 8 dias
 - **Lei 8.177/91 art. 39 caput** — juros pre-judiciais (TRD
-  acumulada) + IPCA-E (TST SDI-1 RR 713-03.2010.5.04.0029)
+  acumulada) + IPCA-E (TST, SBDI-1, E-ED-RR-713-03.2010.5.04.0029
+  (j. 17/10/2024; conferir no portal do TST antes de citar em peça))
 - **CF 100** — precatorios
 - **ADC 58 e 59 STF** (DJe 07/04/2021) — IPCA-E (+ juros art. 39 caput) ate ajuizamento + Selic apos
 - **Lei 14.905/2024** — Taxa Legal CC 406 (vigencia 30/08/2024)
